@@ -1,7 +1,7 @@
 ---
 title: Blog - Nokiy
 display: ''
-art: plum
+art: dots
 ---
 
 <SubNav />

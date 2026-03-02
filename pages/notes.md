@@ -1,6 +1,6 @@
 ---
 title: Notes - Nokiy
-art: plum
+art: dots
 display: ''
 ---
 
