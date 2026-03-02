@@ -78,6 +78,8 @@ onMounted(() => {
 
 const ArtComponent = computed(() => {
   let art = frontmatter.art
+  if (!art)
+    art = 'dots'
   if (art === 'random')
     art = Math.random() > 0.5 ? 'plum' : 'dots'
   if (typeof window !== 'undefined') {

@@ -2,7 +2,6 @@
 title: Nokiy
 description: Personal blog and notes by Nokiy
 image: https://nokiy.net/og.png
-art: random
 ---
 
 Hi, I'm Nokiy.
