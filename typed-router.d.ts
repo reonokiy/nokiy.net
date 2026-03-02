@@ -37,55 +37,6 @@ declare module 'vue-router/auto-routes' {
       { 404: ParamValue<false> },
       | never
     >,
-    '/bar': RouteRecordInfo<
-      '/bar',
-      '/bar',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/bookmarks': RouteRecordInfo<
-      '/bookmarks',
-      '/bookmarks',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/chat': RouteRecordInfo<
-      '/chat',
-      '/chat',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/chat-zh': RouteRecordInfo<
-      '/chat-zh',
-      '/chat-zh',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/collective-sponsor-onetime': RouteRecordInfo<
-      '/collective-sponsor-onetime',
-      '/collective-sponsor-onetime',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/giving-talks': RouteRecordInfo<
-      '/giving-talks',
-      '/giving-talks',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/media': RouteRecordInfo<
-      '/media',
-      '/media',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     '/notes': RouteRecordInfo<
       '/notes',
       '/notes',
@@ -110,20 +61,6 @@ declare module 'vue-router/auto-routes' {
     '/posts/helloword': RouteRecordInfo<
       '/posts/helloword',
       '/posts/helloword',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/streams': RouteRecordInfo<
-      '/streams',
-      '/streams',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/use': RouteRecordInfo<
-      '/use',
-      '/use',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -153,48 +90,6 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
-    'pages/bar.md': {
-      routes:
-        | '/bar'
-      views:
-        | never
-    }
-    'pages/bookmarks.md': {
-      routes:
-        | '/bookmarks'
-      views:
-        | never
-    }
-    'pages/chat.md': {
-      routes:
-        | '/chat'
-      views:
-        | never
-    }
-    'pages/chat-zh.md': {
-      routes:
-        | '/chat-zh'
-      views:
-        | never
-    }
-    'pages/collective-sponsor-onetime.md': {
-      routes:
-        | '/collective-sponsor-onetime'
-      views:
-        | never
-    }
-    'pages/giving-talks.md': {
-      routes:
-        | '/giving-talks'
-      views:
-        | never
-    }
-    'pages/media.md': {
-      routes:
-        | '/media'
-      views:
-        | never
-    }
     'pages/notes.md': {
       routes:
         | '/notes'
@@ -216,18 +111,6 @@ declare module 'vue-router/auto-routes' {
     'pages/posts/helloword.md': {
       routes:
         | '/posts/helloword'
-      views:
-        | never
-    }
-    'pages/streams.md': {
-      routes:
-        | '/streams'
-      views:
-        | never
-    }
-    'pages/use.md': {
-      routes:
-        | '/use'
       views:
         | never
     }
