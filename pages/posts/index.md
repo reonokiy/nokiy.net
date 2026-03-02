@@ -6,4 +6,4 @@ art: plum
 
 <SubNav />
 
-<ListPosts />
+<ListPosts type="blog" />
