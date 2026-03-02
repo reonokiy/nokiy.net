@@ -14,3 +14,10 @@ drafts
 *.log
 src/data/sponsors-circles.json
 public/assets/fonts
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example

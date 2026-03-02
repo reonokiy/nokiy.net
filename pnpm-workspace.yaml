@@ -1,8 +1,10 @@
-catalogMode: prefer
-shellEmulator: true
-trustPolicy: no-downgrade
-
 packages: []
+
+catalog:
+  '@cloudflare/vite-plugin': ^1.25.6
+  wrangler: ^4.69.0
+
+catalogMode: prefer
 
 catalogs:
   build:
@@ -95,3 +97,7 @@ onlyBuiltDependencies:
   - sharp
   - simple-git-hooks
   - unrs-resolver
+
+shellEmulator: true
+
+trustPolicy: no-downgrade

@@ -5,13 +5,14 @@
   "scripts": {
     "build": "npm run static && cross-env NODE_ENV=production vite-ssg build && tsx ./scripts/copy-fonts.ts && tsx ./scripts/rss.ts && cp _dist_redirects dist/_redirects",
     "dev": "vite --port 3333 --open",
-    "preview": "vite preview",
+    "preview": "pnpm run build && wrangler dev",
     "static": "rimraf temp && mkdir -p temp && printf '[]' > temp/sponsors.json && tsx scripts/copy-sponsors",
     "redirects": "tsx scripts/redirects.ts",
     "lint": "eslint .",
     "compress": "tsx scripts/img-compress-staged.ts",
     "photos": "tsx scripts/photos-manage.ts",
-    "prepare": "simple-git-hooks"
+    "prepare": "simple-git-hooks",
+    "deploy": "pnpm run build && wrangler deploy"
   },
   "dependencies": {
     "@unhead/vue": "catalog:frontend",
@@ -36,6 +37,7 @@
   "devDependencies": {
     "@antfu/eslint-config": "catalog:dev",
     "@antfu/utils": "catalog:frontend",
+    "@cloudflare/vite-plugin": "catalog:",
     "@iconify/json": "catalog:dev",
     "@octokit/core": "catalog:dev",
     "@octokit/rest": "catalog:dev",
@@ -93,7 +95,8 @@
     "vite-plugin-inspect": "catalog:build",
     "vite-plugin-optimize-exclude": "catalog:build",
     "vite-ssg": "catalog:build",
-    "vite-svg-loader": "catalog:build"
+    "vite-svg-loader": "catalog:build",
+    "wrangler": "catalog:"
   },
   "resolutions": {
     "vite": "catalog:build"
