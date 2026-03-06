@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { basename, dirname, resolve } from 'node:path'
+import { basename, dirname, relative, resolve } from 'node:path'
 import MarkdownItShiki from '@shikijs/markdown-it'
 import { transformerNotationDiff, transformerNotationHighlight, transformerNotationWordHighlight } from '@shikijs/transformers'
 import { rendererRich, transformerTwoslash } from '@shikijs/twoslash'
@@ -9,6 +9,7 @@ import matter from 'gray-matter'
 import anchor from 'markdown-it-anchor'
 import GitHubAlerts from 'markdown-it-github-alerts'
 import LinkAttributes from 'markdown-it-link-attributes'
+import { katex as MarkdownItKatex } from '@mdit/plugin-katex'
 import MarkdownItMagicLink from 'markdown-it-magic-link'
 // @ts-expect-error missing types
 import TOC from 'markdown-it-table-of-contents'
@@ -31,6 +32,17 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 
 const promises: Promise<any>[] = []
 
+const privateSubdirs = fs.existsSync('private')
+  ? fs.readdirSync('private', { withFileTypes: true })
+    .filter(d => d.isDirectory())
+    .map(d => ({
+      src: `private/${d.name}`,
+      path: `notes/${d.name}/`,
+      extensions: ['.md'] as const,
+      exclude: (excluded: string[]) => [...excluded, '**/AGENTS.md', '**/README.md'],
+    }))
+  : []
+
 export default defineConfig({
   resolve: {
     alias: [
@@ -48,7 +60,10 @@ export default defineConfig({
   },
   plugins: [UnoCSS(), VueRouter({
     extensions: ['.vue', '.md'],
-    routesFolder: 'pages',
+    routesFolder: [
+      'pages',
+      ...privateSubdirs,
+    ],
     // logs: true,
     extendRoute(route) {
       const path = route.components.get('default')
@@ -56,7 +71,25 @@ export default defineConfig({
         return
 
       if (!path.includes('projects.md') && path.endsWith('.md')) {
-        const { data } = matter(fs.readFileSync(path, 'utf-8'))
+        const raw = fs.readFileSync(path, 'utf-8')
+        const { data } = matter(raw)
+
+        // For submodule files without frontmatter, generate it from content
+        if (!data.title) {
+          const titleMatch = raw.match(/^#\s+(.+)$/m)
+          data.title = titleMatch ? titleMatch[1].trim() : basename(path, '.md')
+        }
+        if (!data.date) {
+          data.date = new Date().toISOString().slice(0, 10)
+        }
+        if (!data.lang) {
+          data.lang = 'zh'
+        }
+        // Submodule files default to 'note' type for Notes section
+        if (!data.type && path.includes('private/')) {
+          data.type = 'note'
+        }
+
         route.addToMeta({
           frontmatter: data,
         })
@@ -77,6 +110,32 @@ export default defineConfig({
     exposeExcerpt: false,
     markdownItOptions: {
       quotes: '""\'\'',
+    },
+    transforms: {
+      before(raw, id) {
+        if (!id.includes('private/'))
+          return raw
+        const dir = dirname(id)
+        // Rewrite relative asset paths and inter-md links
+        raw = raw.replace(/(!?\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\]]*\])*\])*\])\((?!https?:\/\/|\/)([^)]+)\)/g, (match, bracket, url) => {
+          if (bracket.startsWith('!')) {
+            // Image: ![alt](assets/foo.png) → ![alt](/private/.../assets/foo.png)
+            const abs = resolve(dir, url)
+            if (!fs.existsSync(abs))
+              return ''
+            return `${bracket}(/${relative(resolve(__dirname), abs)})`
+          }
+          if (url.endsWith('.md') || url.includes('.md#')) {
+            // Inter-md link: [text](file.md) → [text](/notes/.../file)
+            const [file, hash] = url.split('#')
+            const abs = resolve(dir, file)
+            const rel = relative(resolve(__dirname, 'private'), abs).replace(/\.md$/, '')
+            return `${bracket}(/notes/${rel}${hash ? `#${hash}` : ''})`
+          }
+          return match
+        })
+        return raw
+      },
     },
     async markdownItSetup(md) {
       md.use(await MarkdownItShiki({
@@ -157,6 +216,8 @@ export default defineConfig({
           [/opencollective\.com\/elk/, 'https://github.com/elk-zone.png'],
         ],
       })
+
+      md.use(MarkdownItKatex)
 
       md.use(GitHubAlerts)
     },
