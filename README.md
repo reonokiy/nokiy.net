@@ -1,6 +1,6 @@
 **[nokiy.net](https://nokiy.net)**
 
-my personal website
+from <antfu.me>
 
 <br>
 
