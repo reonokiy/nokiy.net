@@ -2,6 +2,8 @@ packages: []
 
 catalog:
   '@cloudflare/vite-plugin': ^1.25.6
+  '@mdit/plugin-katex': ^0.25.1
+  katex: ^0.16.35
   wrangler: ^4.69.0
 
 catalogMode: prefer
