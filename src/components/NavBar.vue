@@ -39,9 +39,6 @@ const { y: scroll } = useWindowScroll()
         <!-- <RouterLink to="/chat" title="Let's Chat">
           <div i-ri-chat-1-line />
         </RouterLink> -->
-        <a href="https://bsky.app/profile/nokiy.net" target="_blank" title="Bluesky" class="lt-md:hidden">
-          <div i-ri-bluesky-line />
-        </a>
         <a href="https://github.com/reonokiy" target="_blank" title="GitHub" class="lt-md:hidden">
           <div i-uil-github-alt />
         </a>
