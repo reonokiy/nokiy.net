@@ -8,12 +8,14 @@ dist-ssr
 .vite-ssg-temp
 components.d.ts
 auto-imports.d.ts
+typed-router.d.ts
 temp
 sponsors.*
 drafts
 *.log
 src/data/sponsors-circles.json
 public/assets/fonts
+public/og
 
 # wrangler files
 .wrangler
