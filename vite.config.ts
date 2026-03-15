@@ -32,17 +32,6 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 
 const promises: Promise<any>[] = []
 
-const privateSubdirs = fs.existsSync('private')
-  ? fs.readdirSync('private', { withFileTypes: true })
-    .filter(d => d.isDirectory())
-    .map(d => ({
-      src: `private/${d.name}`,
-      path: `notes/${d.name}/`,
-      extensions: ['.md'] as const,
-      exclude: (excluded: string[]) => [...excluded, '**/AGENTS.md', '**/README.md'],
-    }))
-  : []
-
 export default defineConfig({
   resolve: {
     alias: [
@@ -62,7 +51,6 @@ export default defineConfig({
     extensions: ['.vue', '.md'],
     routesFolder: [
       'pages',
-      ...privateSubdirs,
     ],
     // logs: true,
     extendRoute(route) {
@@ -85,11 +73,6 @@ export default defineConfig({
         if (!data.lang) {
           data.lang = 'zh'
         }
-        // Submodule files default to 'note' type for Notes section
-        if (!data.type && path.includes('private/')) {
-          data.type = 'note'
-        }
-
         route.addToMeta({
           frontmatter: data,
         })
@@ -110,32 +93,6 @@ export default defineConfig({
     exposeExcerpt: false,
     markdownItOptions: {
       quotes: '""\'\'',
-    },
-    transforms: {
-      before(raw, id) {
-        if (!id.includes('private/'))
-          return raw
-        const dir = dirname(id)
-        // Rewrite relative asset paths and inter-md links
-        raw = raw.replace(/(!?\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\]]*\])*\])*\])\((?!https?:\/\/|\/)([^)]+)\)/g, (match, bracket, url) => {
-          if (bracket.startsWith('!')) {
-            // Image: ![alt](assets/foo.png) → ![alt](/private/.../assets/foo.png)
-            const abs = resolve(dir, url)
-            if (!fs.existsSync(abs))
-              return ''
-            return `${bracket}(/${relative(resolve(__dirname), abs)})`
-          }
-          if (url.endsWith('.md') || url.includes('.md#')) {
-            // Inter-md link: [text](file.md) → [text](/notes/.../file)
-            const [file, hash] = url.split('#')
-            const abs = resolve(dir, file)
-            const rel = relative(resolve(__dirname, 'private'), abs).replace(/\.md$/, '')
-            return `${bracket}(/notes/${rel}${hash ? `#${hash}` : ''})`
-          }
-          return match
-        })
-        return raw
-      },
     },
     async markdownItSetup(md) {
       md.use(await MarkdownItShiki({

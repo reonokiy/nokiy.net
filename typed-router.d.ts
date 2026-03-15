@@ -37,13 +37,6 @@ declare module 'vue-router/auto-routes' {
       { 404: ParamValue<false> },
       | never
     >,
-    '/notes/': RouteRecordInfo<
-      '/notes/',
-      '/notes',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     '/photos': RouteRecordInfo<
       '/photos',
       '/photos',
@@ -87,12 +80,6 @@ declare module 'vue-router/auto-routes' {
     'pages/[...404].md': {
       routes:
         | '/[...404]'
-      views:
-        | never
-    }
-    'pages/notes/index.md': {
-      routes:
-        | '/notes/'
       views:
         | never
     }
