@@ -20,6 +20,7 @@ const markdown = MarkdownIt({
 
 async function run() {
   await buildBlogRSS()
+  await buildSitemap()
 }
 
 async function buildBlogRSS() {
@@ -80,6 +81,22 @@ async function writeFeed(name: string, options: FeedOptions, items: Item[]) {
   await fs.writeFile(`./dist/${name}.xml`, feed.rss2(), 'utf-8')
   await fs.writeFile(`./dist/${name}.atom`, feed.atom1(), 'utf-8')
   await fs.writeFile(`./dist/${name}.json`, feed.json1(), 'utf-8')
+}
+
+async function buildSitemap() {
+  const htmlFiles = await fg('dist/**/*.html', { ignore: ['dist/404.html'] })
+
+  const urls = htmlFiles.map((file) => {
+    const path = file.replace('dist', '').replace(/\/index\.html$/, '/').replace(/\.html$/, '')
+    return `  <url><loc>${DOMAIN}${path}</loc></url>`
+  })
+
+  const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.join('\n')}
+</urlset>`
+
+  await fs.writeFile('./dist/sitemap.xml', sitemap, 'utf-8')
 }
 
 run()

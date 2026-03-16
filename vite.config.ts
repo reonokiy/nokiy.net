@@ -235,7 +235,6 @@ export default defineConfig({
 
   ssgOptions: {
     formatting: 'minify',
-    siteUrl: 'https://nokiy.net',
   },
 })
 
