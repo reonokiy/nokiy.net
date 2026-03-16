@@ -4,9 +4,6 @@ date: 2026-03-16
 duration: 5min
 ---
 
-> [!WARNING]
-> WSL2 默认内核缺少 `CONFIG_HIDRAW` 和 `CONFIG_USB_HIDDEV` 支持，`pcscd` 无法以普通用户身份访问智能卡设备。本文的方案需要通过 `sudo` 使用 GPG，且每次插拔 YubiKey 后需手动重启 `pcscd`。如需完整支持，请参阅文末的[自定义内核](#自定义-wsl2-内核（可选）)章节。
-
 WSL2 运行在虚拟机中，无法直接访问宿主机的 USB 设备。要在 WSL2 里使用 YubiKey，需要借助 `usbipd-win` 将 USB 设备从 Windows 转发到 WSL2，再在 WSL2 中安装相应的工具来与 YubiKey 交互。
 
 ## 安装 usbipd-win
@@ -32,6 +29,23 @@ sudo systemctl enable --now pcscd.socket
 ```
 
 > 需要在 `/etc/wsl.conf` 中设置 `[boot] systemd=true` 以使用 systemd。
+
+### 配置 polkit 授权
+
+`pcscd` 默认只允许 root 用户访问智能卡设备。需要添加 polkit 规则允许 `wheel` 组的用户访问：
+
+```javascript
+// /etc/polkit-1/rules.d/99-pcscd.rules
+polkit.addRule(function(action, subject) {
+    if ((action.id == "org.debian.pcsc-lite.access_pcsc" ||
+         action.id == "org.debian.pcsc-lite.access_card") &&
+        subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+    }
+});
+```
+
+> 如果你的用户不在 `wheel` 组中，将 `"wheel"` 替换为你所在的组。
 
 ## 转发 YubiKey 到 WSL2
 
@@ -116,11 +130,10 @@ gpg-connect-agent "scd killscd" /bye
 gpg-connect-agent reloadagent /bye
 ```
 
-由于默认内核的限制，每次插拔 YubiKey 后需要重启 `pcscd`，且必须通过 `sudo` 使用 GPG：
+然后验证：
 
 ```bash
-sudo systemctl restart pcscd.service
-sudo gpg --card-status
+gpg --card-status
 ```
 
 如果能正确显示卡片信息，说明 YubiKey 已经可以使用。
@@ -172,27 +185,18 @@ gpg-connect-agent reloadagent /bye
 sudo systemctl start pcscd.service
 ```
 
-如果 `pcscd` 已在运行但仍然报错，可能是权限问题——`pcscd` 的客户端授权检查拒绝了非 root 用户。可以尝试用 `sudo` 验证：
+如果 `pcscd` 已在运行但仍然报错，说明是 polkit 授权问题。确认 `/etc/polkit-1/rules.d/99-pcscd.rules` 中同时包含了 `access_pcsc` 和 `access_card` 两个 action 的授权，参考上文[配置 polkit 授权](#配置-polkit-授权)章节。
+
+### pcscd 日志提示 "LIBUSB_ERROR_BUSY"
+
+`pcscd` 无法打开设备，因为其他进程（通常是之前 `sudo gpg` 残留的 root `scdaemon`）占用了 USB 接口。先释放设备再重启：
 
 ```bash
-sudo gpg --card-status
-```
+# 杀掉所有 scdaemon
+sudo gpg-connect-agent "scd killscd" /bye
+gpg-connect-agent "scd killscd" /bye
 
-如果 `sudo` 下能正常工作，说明是 polkit 授权问题。可以添加一条 polkit 规则允许当前用户访问：
-
-```javascript
-// /etc/polkit-1/rules.d/99-pcscd.rules
-polkit.addRule(function(action, subject) {
-    if (action.id == "org.debian.pcsc-lite.access_pcsc" &&
-        subject.isInGroup("wheel")) {
-        return polkit.Result.YES;
-    }
-});
-```
-
-然后重启 `pcscd`：
-
-```bash
+# 重启 pcscd
 sudo systemctl restart pcscd.service
 ```
 
@@ -205,19 +209,3 @@ lsusb | grep -i yubi
 ```
 
 如果设备不可见，回到 Windows 端重新执行 `usbipd attach`。
-
-## 自定义 WSL2 内核（可选）
-
-上述方案的种种限制（需要 `sudo`、手动重启 `pcscd`、不稳定）根源在于 WSL2 默认内核没有启用 `CONFIG_HIDRAW` 和 `CONFIG_USB_HIDDEV`。没有这两个选项，内核不会为 USB 智能卡设备创建 `/dev/hidraw*` 等设备节点，`pcscd` 的 CCID 驱动也就无法正常工作。
-
-如果你经常使用 YubiKey，建议编译自定义内核，启用这两个选项后可以实现：
-
-- 普通用户直接使用 `gpg --card-status`，无需 `sudo`
-- `pcscd` 自动检测设备插拔，无需手动重启
-- 整体体验与原生 Linux 一致
-
-具体步骤可以参考以下资源：
-
-- [WSL Issue #10581: Enable CONFIG_HIDRAW & CONFIG_USB_HIDDEV](https://github.com/microsoft/WSL/issues/10581)
-- [LGUG2Z/custom-wsl2-linux-kernel](https://github.com/LGUG2Z/custom-wsl2-linux-kernel) — 提供预编译的自定义内核
-- [Yubikey Passthrough on WSL2 With Full FIDO2 Support](https://lgug2z.com/articles/yubikey-passthrough-on-wsl2-with-full-fido2-support/) — 完整的编译和配置指南
