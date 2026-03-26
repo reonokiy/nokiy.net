@@ -37,10 +37,15 @@ export default defineConfig({
     presetWind3(),
     presetWebFonts({
       fonts: {
-        sans: 'Inter',
+        sans: {
+          name: 'Inter',
+          italic: true,
+        },
         mono: 'DM Mono',
         condensed: 'Roboto Condensed',
         wisper: 'Bad Script',
+        jp: 'Noto Sans JP',
+        sc: 'Noto Sans SC',
       },
       processors: createLocalFontProcessor(),
     }),

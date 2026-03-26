@@ -171,9 +171,10 @@ h6:focus .header-anchor {
 }
 
 .prose em {
-  --uno: font-serif;
+  --uno: font-sans;
   color: var(--fg-deep);
   font-size: 1.05em;
+  font-style: italic;
 }
 
 .table-of-contents {
