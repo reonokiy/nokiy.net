@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" fill="none" viewBox="0 0 1200 675">
-  <rect width="1200" height="675" fill="#111" />
-  <text fill="#fff" xml:space="preserve" style="white-space:pre" font-family="sans-serif" font-size="50" letter-spacing="0em">
+  <rect width="1200" height="675" fill="#fff" />
+  <text fill="#111" xml:space="preserve" style="white-space:pre" font-family="sans-serif" font-size="50" letter-spacing="0em">
     <tspan x="80" y="320">{{line1}}</tspan>
     <tspan x="80" y="390">{{line2}}</tspan>
   </text>
-  <text fill="#666" xml:space="preserve" style="white-space:pre" font-family="sans-serif" font-size="28" letter-spacing="0em">
+  <text fill="#999" xml:space="preserve" style="white-space:pre" font-family="sans-serif" font-size="28" letter-spacing="0em">
     <tspan x="80" y="620">nokiy.net</tspan>
   </text>
 </svg>
