@@ -1,3 +1,5 @@
+import generatedMeta from 'virtual:photo-meta'
+
 export interface PhotoMate {
   date?: string
   text?: string
@@ -8,6 +10,9 @@ export interface PhotoMate {
 export interface Photo extends PhotoMate {
   name: string
   url: string
+  width?: number
+  height?: number
+  placeholder?: string
 }
 
 const metaInfo = Object.entries(
@@ -17,10 +22,7 @@ const metaInfo = Object.entries(
   }),
 ).map(([name, data]) => {
   name = name.replace(/\.\w+$/, '').replace(/^\.\//, '')
-  return {
-    name,
-    data,
-  }
+  return { name, data }
 })
 
 const photos = Object.entries(
@@ -32,10 +34,14 @@ const photos = Object.entries(
 )
   .map(([name, url]): Photo => {
     name = name.replace(/\.\w+$/, '').replace(/^\.\//, '')
+    const { width, height, placeholder } = generatedMeta[name] ?? {}
     return {
       ...metaInfo.find(info => info.name === name)?.data,
       name,
       url,
+      width,
+      height,
+      placeholder,
     }
   })
   .sort((a, b) => {
