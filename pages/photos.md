@@ -6,7 +6,7 @@ display: ''
 
 <!-- @layout-full-width -->
 
-<PhotoGalleryAll mt--10 />
+<PhotoGalleryAll mt-8 />
 
 <div class="prose mx-auto mt-10">
 </div>

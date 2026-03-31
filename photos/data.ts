@@ -1,4 +1,5 @@
 export interface PhotoMate {
+  date?: string
   text?: string
   lang?: string
   blurhash?: string
@@ -37,6 +38,14 @@ const photos = Object.entries(
       url,
     }
   })
-  .sort((a, b) => b.name.localeCompare(a.name))
+  .sort((a, b) => {
+    if (a.date && b.date)
+      return b.date.localeCompare(a.date)
+    if (a.date)
+      return -1
+    if (b.date)
+      return 1
+    return b.name.localeCompare(a.name)
+  })
 
 export default photos
