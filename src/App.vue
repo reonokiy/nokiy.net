@@ -75,7 +75,7 @@ onKeyStroke('Escape', (e) => {
 
 <template>
   <NavBar />
-  <main class="px-7 py-10 of-x-hidden">
+  <main :class="route.path === '/watch' ? 'of-x-hidden watch-main' : 'px-7 py-10 of-x-hidden'">
     <RouterView />
     <Footer v-if="route.path !== '/watch'" :key="route.path" />
   </main>
