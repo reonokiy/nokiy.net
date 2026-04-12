@@ -12,10 +12,14 @@ const source = computed<(WatchRecord & { type: WatchType })[]>(() => {
 
 const { width, height } = useWindowSize()
 
-const colCount = computed(() => Math.round(width.value / COL_WIDTH) || 1)
-const actualColWidth = computed(() => width.value / colCount.value)
+const isClient = typeof window !== 'undefined'
+const w = computed(() => isClient ? width.value : 1920)
+const h = computed(() => isClient ? height.value : 1080)
+
+const colCount = computed(() => Math.round(w.value / COL_WIDTH) || 1)
+const actualColWidth = computed(() => w.value / colCount.value)
 const rowHeight = computed(() => actualColWidth.value * 1.5)
-const itemsPerCol = computed(() => Math.ceil(height.value / rowHeight.value) + 2)
+const itemsPerCol = computed(() => Math.ceil(h.value / rowHeight.value) + 2)
 const colHeight = computed(() => itemsPerCol.value * rowHeight.value * 2)
 
 function shuffle(arr: any[], seed: number) {
