@@ -2,6 +2,7 @@ import dayjs from 'dayjs'
 
 export const isDark = useDark()
 export const englishOnly = useLocalStorage('nokiy-english-only', false)
+export const showHidden = useLocalStorage('nokiy-show-hidden', false)
 export const galleryView = useLocalStorage<'cover' | 'contain'>('nokiy-gallery-view', 'cover')
 
 /**

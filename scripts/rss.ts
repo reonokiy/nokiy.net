@@ -24,7 +24,7 @@ async function run() {
 }
 
 async function buildBlogRSS() {
-  const files = await fg('pages/posts/*.md')
+  const files = await fg('pages/posts/**/*.md')
 
   const options = {
     title: 'Nokiy',
@@ -44,6 +44,9 @@ async function buildBlogRSS() {
         .map(async (i) => {
           const raw = await fs.readFile(i, 'utf-8')
           const { data, content } = matter(raw)
+
+          if (data.hidden)
+            return null
 
           const html = markdown.render(content)
             .replaceAll('src="/', `src="${DOMAIN}/`)

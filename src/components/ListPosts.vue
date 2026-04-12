@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Post } from '~/types'
 import { useRouter } from 'vue-router/auto'
-import { englishOnly, formatDate } from '~/logics'
+import { englishOnly, formatDate, showHidden } from '~/logics'
 
 const props = defineProps<{
   type?: string
@@ -23,11 +23,13 @@ const routes: Post[] = router.getRoutes()
     upcoming: i.meta.frontmatter.upcoming,
     redirect: i.meta.frontmatter.redirect,
     place: i.meta.frontmatter.place,
+    hidden: i.meta.frontmatter.hidden,
   }))
 
 const posts = computed(() =>
   [...(props.posts || routes), ...props.extra || []]
     .sort((a, b) => +new Date(b.date) - +new Date(a.date))
+    .filter(i => !i.hidden || showHidden.value)
     .filter(i => !englishOnly.value || !i.lang || i.lang === 'en'),
 )
 
