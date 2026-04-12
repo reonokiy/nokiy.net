@@ -8,6 +8,7 @@ export interface MediaRecord {
   date?: string
   note?: string
   lang?: string
+  poster?: string
 }
 
 export const anime: MediaRecord[] = [

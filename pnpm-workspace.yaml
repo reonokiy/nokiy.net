@@ -3,7 +3,10 @@ packages: []
 catalog:
   '@cloudflare/vite-plugin': ^1.25.6
   '@mdit/plugin-katex': ^0.25.1
+  '@types/js-yaml': ^4.0.9
+  js-yaml: ^4.1.1
   katex: ^0.16.35
+  vite-plugin-yaml: ^1.0.5
   wrangler: ^4.69.0
 
 catalogMode: prefer

@@ -7,10 +7,11 @@ function toTop() {
 }
 
 const { y: scroll } = useWindowScroll()
+const route = useRoute()
 </script>
 
 <template>
-  <header class="header z-40">
+  <header class="header z-40 relative">
     <RouterLink
       class="w-10 h-10 absolute xl:fixed m-5 select-none outline-none"
       to="/"
@@ -29,12 +30,15 @@ const { y: scroll } = useWindowScroll()
     </button>
     <nav class="nav">
       <div class="spacer" />
-      <div class="right" print:op0>
+      <div class="right" print:op0 :style="route.path === '/watch' ? { color: 'white' } : {}">
         <RouterLink to="/posts" title="Blog">
           <div i-ri-article-line />
         </RouterLink>
         <RouterLink to="/photos" title="Photos">
           <div i-ri-camera-3-line />
+        </RouterLink>
+        <RouterLink to="/watch" title="Watch">
+          <div i-ri-film-line />
         </RouterLink>
         <!-- <RouterLink to="/chat" title="Let's Chat">
           <div i-ri-chat-1-line />
@@ -101,4 +105,5 @@ const { y: scroll } = useWindowScroll()
 .nav .right > * {
   margin: auto;
 }
+
 </style>

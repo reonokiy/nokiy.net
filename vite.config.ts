@@ -13,6 +13,7 @@ import { katex as MarkdownItKatex } from '@mdit/plugin-katex'
 import MarkdownItMagicLink from 'markdown-it-magic-link'
 // @ts-expect-error missing types
 import TOC from 'markdown-it-table-of-contents'
+import yaml from 'js-yaml'
 import sharp from 'sharp'
 import UnoCSS from 'unocss/vite'
 import AutoImport from 'unplugin-auto-import/vite'
@@ -31,6 +32,41 @@ import { slugify } from './scripts/slugify'
 import { cloudflare } from "@cloudflare/vite-plugin";
 
 const promises: Promise<any>[] = []
+
+const WATCH_DATA_ID = 'virtual:watch-data'
+
+function WatchDataPlugin() {
+  const WATCH_TYPES = ['movie', 'drama', 'anime'] as const
+
+  async function loadWatchData() {
+    const { default: fg } = await import('fast-glob')
+    const result: Record<string, any[]> = {}
+
+    for (const type of WATCH_TYPES) {
+      const files = await fg(`watch/${type}/*.yaml`, { cwd: process.cwd() })
+      result[type] = files.map((file) => {
+        const raw = fs.readFileSync(file, 'utf-8')
+        return yaml.load(raw) as any
+      })
+    }
+
+    return result
+  }
+
+  return {
+    name: 'watch-data',
+    resolveId(id: string) {
+      if (id === WATCH_DATA_ID)
+        return `\0${WATCH_DATA_ID}`
+    },
+    async load(id: string) {
+      if (id !== `\0${WATCH_DATA_ID}`)
+        return
+      const data = await loadWatchData()
+      return `export default ${JSON.stringify(data)}`
+    },
+  }
+}
 
 const PHOTO_META_ID = 'virtual:photo-meta'
 
@@ -91,7 +127,7 @@ export default defineConfig({
       'dayjs/plugin/localizedFormat',
     ],
   },
-  plugins: [PhotoMetaPlugin(), UnoCSS(), VueRouter({
+  plugins: [WatchDataPlugin(), PhotoMetaPlugin(), UnoCSS(), VueRouter({
     extensions: ['.vue', '.md'],
     routesFolder: [
       'pages',
