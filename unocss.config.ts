@@ -45,7 +45,11 @@ export default defineConfig({
         condensed: 'Roboto Condensed',
         wisper: 'Bad Script',
         jp: 'Noto Sans JP',
-        sc: 'Noto Sans SC',
+        sc: {
+          name: 'Noto Sans SC',
+          weights: ['400', '500', '600', '700', '800'],
+          italic: true,
+        },
       },
       processors: createLocalFontProcessor(),
     }),
