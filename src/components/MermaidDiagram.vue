@@ -12,17 +12,6 @@ const error = shallowRef<string>()
 const isRendering = shallowRef(false)
 const hasPrerenderedSvg = computed(() => !!lightSvg.value && !!darkSvg.value)
 
-async function prerenderOnServer() {
-  try {
-    const rendered = await renderMermaidPair(source.value)
-    lightSvg.value = rendered.light
-    darkSvg.value = rendered.dark
-  }
-  catch (err) {
-    error.value = err instanceof Error ? err.message : String(err)
-  }
-}
-
 async function renderOnClient() {
   isRendering.value = true
   error.value = undefined
@@ -45,8 +34,19 @@ onMounted(() => {
     void renderOnClient()
 })
 
-if (import.meta.env.SSR)
-  onServerPrefetch(prerenderOnServer)
+if (import.meta.env.SSR) {
+  onServerPrefetch(async () => {
+    try {
+      const { renderMermaidPairOnServer } = await import('~/logics/mermaid.server')
+      const rendered = await renderMermaidPairOnServer(source.value)
+      lightSvg.value = rendered.light
+      darkSvg.value = rendered.dark
+    }
+    catch (err) {
+      error.value = err instanceof Error ? err.message : String(err)
+    }
+  })
+}
 
 watch(source, () => {
   if (!import.meta.env.SSR)
