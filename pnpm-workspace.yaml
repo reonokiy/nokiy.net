@@ -6,6 +6,8 @@ catalog:
   '@types/js-yaml': ^4.0.9
   js-yaml: ^4.1.1
   katex: ^0.16.35
+  markdown-it-footnote: ^4.0.0
+  mermaid: ^11.15.0
   vite-plugin-yaml: ^1.0.5
   wrangler: ^4.69.0
 

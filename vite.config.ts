@@ -1,19 +1,22 @@
 import { Buffer } from 'node:buffer'
-import { basename, dirname, relative, resolve } from 'node:path'
+import { basename, dirname, resolve } from 'node:path'
+import { cloudflare } from '@cloudflare/vite-plugin'
+import { katex as MarkdownItKatex } from '@mdit/plugin-katex'
 import MarkdownItShiki from '@shikijs/markdown-it'
 import { transformerNotationDiff, transformerNotationHighlight, transformerNotationWordHighlight } from '@shikijs/transformers'
 import { rendererRich, transformerTwoslash } from '@shikijs/twoslash'
 import Vue from '@vitejs/plugin-vue'
 import fs from 'fs-extra'
 import matter from 'gray-matter'
+import yaml from 'js-yaml'
 import anchor from 'markdown-it-anchor'
+// @ts-expect-error missing types
+import MarkdownItFootnote from 'markdown-it-footnote'
 import GitHubAlerts from 'markdown-it-github-alerts'
 import LinkAttributes from 'markdown-it-link-attributes'
-import { katex as MarkdownItKatex } from '@mdit/plugin-katex'
 import MarkdownItMagicLink from 'markdown-it-magic-link'
 // @ts-expect-error missing types
 import TOC from 'markdown-it-table-of-contents'
-import yaml from 'js-yaml'
 import sharp from 'sharp'
 import UnoCSS from 'unocss/vite'
 import AutoImport from 'unplugin-auto-import/vite'
@@ -28,8 +31,6 @@ import Inspect from 'vite-plugin-inspect'
 import Exclude from 'vite-plugin-optimize-exclude'
 import SVG from 'vite-svg-loader'
 import { slugify } from './scripts/slugify'
-
-import { cloudflare } from "@cloudflare/vite-plugin";
 
 const promises: Promise<any>[] = []
 
@@ -144,8 +145,8 @@ export default defineConfig({
 
         // For submodule files without frontmatter, generate it from content
         if (!data.title) {
-          const titleMatch = raw.match(/^#\s+(.+)$/m)
-          data.title = titleMatch ? titleMatch[1].trim() : basename(path, '.md')
+          const titleLine = raw.split('\n').find(line => line.startsWith('# '))
+          data.title = titleLine ? titleLine.slice(2).trim() : basename(path, '.md')
         }
         if (!data.date) {
           data.date = new Date().toISOString().slice(0, 10)
@@ -254,9 +255,26 @@ export default defineConfig({
         ],
       })
 
+      md.use(MarkdownItFootnote)
+
       md.use(MarkdownItKatex)
 
       md.use(GitHubAlerts)
+
+      const defaultFence = md.renderer.rules.fence
+      md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+        const token = tokens[idx]
+        const language = token.info.trim().match(/^\S+/)?.[0] ?? ''
+
+        if (language === 'mermaid') {
+          const code = encodeURIComponent(token.content.trim())
+          return `<MermaidDiagram code="${code}" />`
+        }
+
+        return defaultFence
+          ? defaultFence(tokens, idx, options, env, self)
+          : self.renderToken(tokens, idx, options)
+      }
     },
     frontmatterPreprocess(frontmatter, options, id, defaults) {
       (() => {
