@@ -73,6 +73,7 @@
     "fs-extra": "catalog:dev",
     "gray-matter": "catalog:build",
     "js-yaml": "catalog:",
+    "jsdom": "catalog:",
     "katex": "catalog:",
     "lint-staged": "catalog:dev",
     "markdown-it": "catalog:build",

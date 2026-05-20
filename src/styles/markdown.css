@@ -84,7 +84,16 @@ html.dark .prose .mermaid-figure {
   border-radius: 0;
 }
 
-.prose .mermaid-render svg {
+.prose .mermaid-variant {
+  display: none;
+}
+
+html:not(.dark) .prose .mermaid-variant-light,
+html.dark .prose .mermaid-variant-dark {
+  display: block;
+}
+
+.prose .mermaid-variant svg {
   display: block;
   height: auto;
   margin: 0 auto;
