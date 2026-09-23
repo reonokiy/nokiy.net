@@ -1,12 +1,9 @@
 import { resolve } from 'node:path'
 import Icons from 'unplugin-icons/vite'
 import SVG from 'vite-svg-loader'
+import { contentDatabaseId } from './config/deployment'
 import { PhotoMetaPlugin, WatchDataPlugin } from './scripts/media-plugins'
 import { MermaidPlugin } from './scripts/mermaid-plugin'
-
-// CI deployments must never silently target the local preview database.
-if (process.env.CI && !process.env.NUXT_CONTENT_LOCAL_PREVIEW && !process.env.NUXT_CONTENT_D1_ID)
-  throw new Error('Set NUXT_CONTENT_D1_ID for deployment, or NUXT_CONTENT_LOCAL_PREVIEW=1 for CI tests.')
 
 export default defineNuxtConfig({
   srcDir: 'src/',
@@ -83,7 +80,7 @@ export default defineNuxtConfig({
       wrangler: {
         name: 'nokiy-net',
         observability: { enabled: true },
-        d1_databases: [{ binding: 'DB', database_name: 'nokiy-net-content', database_id: process.env.NUXT_CONTENT_D1_ID || '00000000-0000-0000-0000-000000000000' }],
+        d1_databases: [{ binding: 'DB', database_name: 'nokiy-net-content', database_id: contentDatabaseId }],
       },
     },
   },

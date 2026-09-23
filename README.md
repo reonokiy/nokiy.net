@@ -32,26 +32,26 @@ The rest of the application is checked with Nuxt's generated types.
 
 ## Production deployment
 
-1. Authenticate Wrangler interactively with an account authorized to manage this
-   Worker and D1. Never commit credentials or put them in build logs.
-2. Create `nokiy-net-content` with `wrangler d1 create nokiy-net-content`.
-3. Set `NUXT_CONTENT_D1_ID` to that database's ID in the deployment environment
-   (including Cloudflare Workers Builds). This is a public resource identifier,
-   not an API credential.
-4. Run `pnpm run deploy`. This validates the ID, builds and deploys Nitro's generated
-   `.output/server/wrangler.json`. Keep the Worker name `nokiy-net` and its
-   existing custom domain. If using Workers Builds, set its deploy command to
-   `pnpm run deploy` and avoid a redundant separate build command.
-5. Verify HTML, Markdown, assets, feeds, Matrix discovery and browser hydration
-   against the real domain before declaring the rollout complete.
+The production `nokiy-net-content` D1 database is declared in
+`config/deployment.ts` and bound as `DB` by Nitro's generated Wrangler config.
+The committed ID is a public resource identifier; no credential is committed.
 
-A build without `NUXT_CONTENT_D1_ID` uses an explicit local-only dummy ID so
-Wrangler preview can emulate D1 without cloud credentials. `pnpm run deploy` rejects
-that ID. CI builds also require the real ID unless
-`NUXT_CONTENT_LOCAL_PREVIEW=1` explicitly selects a test build. Do not deploy a
-preview artifact by calling Wrangler directly. Nuxt Content manages its content
-index from the build's SQL dump; no hand-written schema migration is needed.
-D1 contains derived article content, not accounts or application secrets.
+Authenticate Wrangler interactively with an account authorized to manage this
+Worker and D1, then run `pnpm run deploy`. The command validates the binding,
+builds and deploys `.output/server/wrangler.json`. Keep the Worker name
+`nokiy-net` and its existing custom domain. Workers Builds can continue using
+`pnpm build` followed by `wrangler deploy`: Nitro generates Wrangler's deployment
+redirect so it picks up the built Worker and D1 binding automatically.
+
+`NUXT_CONTENT_D1_ID` optionally overrides the declared database for another
+environment. `NUXT_CONTENT_LOCAL_PREVIEW=1` selects a local-only dummy ID for CI;
+`pnpm run deploy` rejects that ID. Wrangler preview always emulates D1 locally.
+Do not deploy a CI preview artifact by calling Wrangler directly. Nuxt Content
+manages its derived content index from the build's SQL dump; D1 contains article
+content, not accounts or application secrets.
+
+After deployment, verify HTML, Markdown, assets, feeds, Matrix discovery and
+browser hydration against the real domain before declaring the rollout complete.
 
 RSS and sitemap files are generated into `public/` before Nuxt builds and are
 ignored by Git. Matrix discovery headers are owned by Nuxt `routeRules` and
