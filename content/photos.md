@@ -6,7 +6,8 @@ display: ''
 
 <!-- @layout-full-width -->
 
-<PhotoGalleryAll mt-8 />
+::photo-gallery-all{class="mt-8"}
+::
 
 <div class="prose mx-auto mt-10">
 </div>

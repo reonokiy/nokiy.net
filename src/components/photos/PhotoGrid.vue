@@ -38,8 +38,6 @@ function placeholderStyle(photo: Photo) {
         :height="photo.height"
         loading="lazy"
         w-full h-full relative
-        style="opacity:0;transition:opacity 0.4s ease"
-        @load="($event.target as HTMLElement).style.opacity = '1'"
       >
     </div>
   </div>

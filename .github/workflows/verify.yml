@@ -1,0 +1,40 @@
+name: Verify Nuxt SSR
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: nuxt-verify-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NUXT_CONTENT_LOCAL_PREVIEW: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      SSR_TEST_URL: http://127.0.0.1:3333
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build
+      - run: pnpm typecheck
+      - name: Start local Workers and D1
+        run: |
+          pnpm preview > /tmp/nokiy-preview.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent "$SSR_TEST_URL/" > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/nokiy-preview.log
+          exit 1
+      - run: pnpm test
+      - run: pnpm test:browser

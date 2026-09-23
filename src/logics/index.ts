@@ -1,15 +1,31 @@
+import type { Ref } from 'vue'
 import dayjs from 'dayjs'
+import utc from 'dayjs/plugin/utc.js'
+import { defineStore, storeToRefs } from 'pinia'
 
-export const isDark = useDark()
-export const englishOnly = useLocalStorage('nokiy-english-only', false)
-export const showHidden = useLocalStorage('nokiy-show-hidden', false)
-export const galleryView = useLocalStorage<'cover' | 'contain'>('nokiy-gallery-view', 'cover')
+dayjs.extend(utc)
+
+const usePreferencesStore = defineStore('preferences', () => {
+  const isDark = useDark({ storageKey: 'vueuse-color-scheme' })
+  const englishOnly = useLocalStorage('nokiy-english-only', false, { initOnMounted: true })
+  const showHidden = useLocalStorage('nokiy-show-hidden', false, { initOnMounted: true })
+  const galleryView = useLocalStorage<'cover' | 'contain'>('nokiy-gallery-view', 'cover', { initOnMounted: true })
+  return { isDark, englishOnly, showHidden, galleryView }
+})
+
+export function usePreferences() {
+  const preferences = storeToRefs(usePreferencesStore())
+  return {
+    ...preferences,
+    toggleDark: (event: MouseEvent) => toggleDark(event, preferences.isDark),
+  }
+}
 
 /**
  * Credit to [@hooray](https://github.com/hooray)
  * @see https://github.com/vuejs/vitepress/pull/2347
  */
-export function toggleDark(event: MouseEvent) {
+function toggleDark(event: MouseEvent, isDark: Ref<boolean>) {
   // @ts-expect-error experimental API
   const isAppearanceTransition = document.startViewTransition
     && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -54,8 +70,8 @@ export function toggleDark(event: MouseEvent) {
 }
 
 export function formatDate(d: string | Date, onlyDate = true) {
-  const date = dayjs(d)
-  if (onlyDate || date.year() === dayjs().year())
+  const date = dayjs.utc(d)
+  if (onlyDate || date.year() === dayjs.utc().year())
     return date.format('MMM D')
   return date.format('MMM D, YYYY')
 }

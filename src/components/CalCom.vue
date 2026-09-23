@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { isDark } from '~/logics'
+import { usePreferences } from '~/logics'
 
 defineProps<{
   link: string
   title: string
 }>()
+
+const { isDark } = usePreferences()
 
 declare global {
   interface Window {

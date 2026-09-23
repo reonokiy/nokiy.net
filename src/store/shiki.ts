@@ -2,9 +2,10 @@ import type { HighlighterCore } from 'shiki/core'
 import { defineStore } from 'pinia'
 import { createHighlighterCore } from 'shiki/core'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
-import { isDark } from '../logics'
+import { usePreferences } from '../logics'
 
 export const useShikiStore = defineStore('pinia', () => {
+  const { isDark } = usePreferences()
   const highlighter = shallowRef<HighlighterCore>()
   const theme = computed(() => isDark.value ? 'vitesse-dark' : 'vitesse-light')
 

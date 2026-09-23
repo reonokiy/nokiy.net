@@ -11,7 +11,7 @@ const route = useRoute()
 </script>
 
 <template>
-  <header class="header z-40" :class="route.path === '/watch' ? 'fixed inset-x-0 top-0' : 'relative'">
+  <header data-markdown-ignore class="header z-40" :class="route.path === '/watch' ? 'fixed inset-x-0 top-0' : 'relative'">
     <RouterLink
       class="w-10 h-10 absolute xl:fixed m-5 select-none outline-none"
       to="/"
@@ -105,5 +105,4 @@ const route = useRoute()
 .nav .right > * {
   margin: auto;
 }
-
 </style>

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { Post } from '~/types'
-import { useRouter } from 'vue-router/auto'
-import { englishOnly, formatDate, showHidden } from '~/logics'
+import { formatDate, usePreferences } from '~/logics'
 
 const props = defineProps<{
   type?: string
@@ -9,31 +8,22 @@ const props = defineProps<{
   extra?: Post[]
 }>()
 
-const router = useRouter()
-const routes: Post[] = router.getRoutes()
-  .filter(i => i.path.startsWith('/posts/') && i.meta.frontmatter?.date && !i.meta.frontmatter?.draft)
-  .filter(i => !i.path.endsWith('.html') && (i.meta.frontmatter?.type || 'blog').split('+').includes(props.type))
-  .map(i => ({
-    path: i.meta.frontmatter.redirect || i.path,
-    title: i.meta.frontmatter.title,
-    date: i.meta.frontmatter.date,
-    lang: i.meta.frontmatter.lang,
-    duration: i.meta.frontmatter.duration,
-    recording: i.meta.frontmatter.recording,
-    upcoming: i.meta.frontmatter.upcoming,
-    redirect: i.meta.frontmatter.redirect,
-    place: i.meta.frontmatter.place,
-    hidden: i.meta.frontmatter.hidden,
-  }))
+const { englishOnly, showHidden } = usePreferences()
+
+const { data: articles } = await useAsyncData('post-list', () => queryCollection('pages').all())
+const routes = computed(() => (articles.value ?? [])
+  .filter(i => i.path.startsWith('/posts/') && i.date && !i.draft)
+  .filter(i => (i.type || 'blog').split('+').includes(props.type || 'blog'))
+  .map(i => ({ ...i, path: i.redirect || i.path })) as Post[])
 
 const posts = computed(() =>
-  [...(props.posts || routes), ...props.extra || []]
+  [...(props.posts || routes.value), ...props.extra || []]
     .sort((a, b) => +new Date(b.date) - +new Date(a.date))
     .filter(i => !i.hidden || showHidden.value)
     .filter(i => !englishOnly.value || !i.lang || i.lang === 'en'),
 )
 
-const getYear = (a: Date | string | number) => new Date(a).getFullYear()
+const getYear = (a: Date | string | number) => new Date(a).getUTCFullYear()
 const isFuture = (a?: Date | string | number) => a && new Date(a) > new Date()
 const isSameYear = (a?: Date | string | number, b?: Date | string | number) => a && b && getYear(a) === getYear(b)
 function isSameGroup(a: Post, b?: Post) {

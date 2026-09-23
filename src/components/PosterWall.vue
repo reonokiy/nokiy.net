@@ -24,10 +24,9 @@ const source = computed<(WatchRecord & { type: WatchType })[]>(() => {
     .filter(m => m.poster)
 })
 
-const isClient = typeof window !== 'undefined'
-const { width, height } = useWindowSize()
-const w = computed(() => isClient ? width.value : 1920)
-const h = computed(() => isClient ? height.value : 1080)
+const mounted = useMounted()
+const { width } = useWindowSize()
+const w = computed(() => mounted.value ? width.value : 1920)
 
 const colCount = computed(() => Math.max(2, Math.floor(w.value / COL_WIDTH)))
 const colW = computed(() => w.value / colCount.value)
@@ -69,29 +68,29 @@ const columns = computed(() => {
 })
 
 // infinite scroll wrap
-onMounted(() => {
-  if (!isClient)
+function onScroll() {
+  const y = window.scrollY
+  const period = pageH.value
+  if (y >= period * 2)
+    window.scrollTo(0, y - period)
+  else if (y < period * 0.5)
+    window.scrollTo(0, y + period)
+}
+
+onMounted(async () => {
+  await nextTick()
+  if (!mounted.value)
     return
   // start at the middle copy so user can scroll both directions
   window.scrollTo(0, pageH.value)
   document.documentElement.classList.add('hide-scrollbar')
 
-  function onScroll() {
-    const y = window.scrollY
-    const period = pageH.value
-    if (y >= period * 2) {
-      window.scrollTo(0, y - period)
-    }
-    else if (y < period * 0.5) {
-      window.scrollTo(0, y + period)
-    }
-  }
-
   window.addEventListener('scroll', onScroll, { passive: true })
-  onBeforeUnmount(() => {
-    window.removeEventListener('scroll', onScroll)
-    document.documentElement.classList.remove('hide-scrollbar')
-  })
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onScroll)
+  document.documentElement.classList.remove('hide-scrollbar')
 })
 </script>
 
@@ -176,7 +175,11 @@ onMounted(() => {
 }
 
 @keyframes tint-fade {
-  from { opacity: 1; }
-  to { opacity: 0; }
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 </style>

@@ -7,4 +7,5 @@ noNav: true
 
 <!-- @layout-full-width -->
 
-<PosterWall />
+::poster-wall
+::

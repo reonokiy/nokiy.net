@@ -1,6 +1,6 @@
 ---
 title: nokiy.net
-display: false
+display: ''
 description: Personal log and notes by @reonokiy
 image: https://nokiy.net/og.png
 ---
@@ -11,7 +11,7 @@ Hi, I'm reo<span style="font-weight:500;color:var(--fg-deep)">nokiy</span>!
 
 You can find my <a href="/posts">writing</a>, <a href="/photos">photos</a>, and <a href="/watch">watch list</a>.
 
-Find me: <span font-mono>reonokiy<span i-carbon-at/>nokiy.net</span> · <a href="https://github.com/reonokiy" target="_blank"><span i-simple-icons-github mr-1 />reonokiy</a> · <a href="https://t.me/kyiono" target="_blank"><span i-logos-telegram mr-1 />kyiono</a>
+Find me: <span font-mono>reonokiy<span class="i-carbon-at"></span>nokiy.net</span> · <a href="https://github.com/reonokiy" target="_blank"><span class="i-simple-icons-github mr-1"></span>reonokiy</a> · <a href="https://t.me/kyiono" target="_blank"><span class="i-logos-telegram mr-1"></span>kyiono</a>
 
 Previously at <a href="https://ree.ink" target="_blank">@reeink · ree.ink</a>.
 

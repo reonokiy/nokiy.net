@@ -4,6 +4,8 @@ display: ''
 art: dots
 ---
 
-<SubNav />
+::sub-nav
+::
 
-<ListPosts type="blog" />
+::list-posts{type="blog"}
+::

@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { isDark } from '../logics'
+import { usePreferences } from '../logics'
 
 defineProps<{
   conversation?: 'none'
 }>()
+
+const { isDark } = usePreferences()
 
 onMounted(() => {
   // @ts-expect-error cdn

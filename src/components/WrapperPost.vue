@@ -17,7 +17,6 @@ const shareText = computed(() => `Reading ${base}${route.path}\n\nMy thoughts:`)
 const tweetUrl = computed(() => `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText.value)}`)
 const elkUrl = computed(() => `https://elk.zone/intent/post?text=${encodeURIComponent(shareText.value)}`)
 
-
 onMounted(() => {
   const navigate = () => {
     if (location.hash) {
@@ -82,7 +81,7 @@ const ArtComponent = computed(() => {
     art = 'dots'
   if (art === 'random')
     art = Math.random() > 0.5 ? 'plum' : 'dots'
-  if (typeof window !== 'undefined') {
+  if (!import.meta.env.SSR) {
     if (art === 'plum')
       return defineAsyncComponent(() => import('./ArtPlum.vue'))
     else if (art === 'dots')
@@ -93,8 +92,8 @@ const ArtComponent = computed(() => {
 </script>
 
 <template>
-  <ClientOnly v-if="ArtComponent">
-    <component :is="ArtComponent" />
+  <ClientOnly>
+    <component :is="ArtComponent" v-if="ArtComponent" />
   </ClientOnly>
   <div
     v-if="frontmatter.display ?? frontmatter.title"
@@ -140,7 +139,7 @@ const ArtComponent = computed(() => {
   >
     <slot />
   </article>
-  <div v-if="route.path !== '/' && !frontmatter.noNav" class="prose m-auto mt-8 mb-8 slide-enter animate-delay-500 print:hidden">
+  <div v-if="route.path !== '/' && !frontmatter.noNav" data-markdown-ignore class="prose m-auto mt-8 mb-8 slide-enter animate-delay-500 print:hidden">
     <template v-if="frontmatter.duration">
       <span font-mono op50>> </span>
       <span op50>comment on </span>

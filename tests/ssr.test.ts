@@ -1,0 +1,88 @@
+/* eslint test/no-import-node-test: off -- Exercise the real local Workers HTTP server. */
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { test } from 'node:test'
+import fg from 'fast-glob'
+import matter from 'gray-matter'
+
+const base = process.env.SSR_TEST_URL
+const options = { skip: !base }
+
+test('every page returns SSR content and its own metadata under concurrent requests', options, async () => {
+  const files = (await fg('content/**/*.md')).filter(file => !file.includes('['))
+  await Promise.all(files.map(async (file) => {
+    const path = file.slice('content'.length, -3).replace(/\/index$/, '') || '/'
+    const response = await fetch(new URL(path, base), { headers: { Accept: 'text/html' } })
+    const html = await response.text()
+    assert.equal(response.status, 200, path)
+    assert.match(response.headers.get('content-type')!, /text\/html/)
+    assert.equal(response.headers.get('vary'), 'Accept')
+    assert.match(html, /<article[\s>]/, path)
+    assert.doesNotMatch(html, /<!--app-html-->/, path)
+    assert.equal((html.match(/<title>/g) ?? []).length, 1, path)
+    const { data } = matter(await readFile(file, 'utf8'))
+    if (data.title)
+      assert.ok(html.includes(`<title>${data.title}</title>`), path)
+    if (path === '/photos')
+      assert.match(html, /<img[^>]+\/_nuxt\/[^>]+>/)
+    if (path === '/watch')
+      assert.match(html, /poster-wall-enter/)
+    if (path === '/posts/home-network')
+      assert.match(html, /<svg[^>]+mermaid-/)
+  }))
+})
+
+test('Markdown, HEAD, negotiation, redirects, 404s and static assets work in Workers', options, async () => {
+  for (const path of ['/', '/posts', '/photos', '/watch', '/posts/home-network', '/posts/leetcode/3389']) {
+    const response = await fetch(new URL(path, base), { headers: { Accept: 'text/markdown' } })
+    const markdown = await response.text()
+    assert.equal(response.status, 200, path)
+    assert.match(response.headers.get('content-type')!, /text\/markdown/)
+    assert.equal(response.headers.get('vary'), 'Accept')
+    assert.match(markdown, /^# /, path)
+    assert.doesNotMatch(markdown, /<!doctype|<script|<nav|data-markdown-ignore/i, path)
+    if (path === '/posts/home-network')
+      assert.match(markdown, /```mermaid\n/)
+    if (path === '/posts/leetcode/3389') {
+      assert.match(markdown, /```python\n/)
+      assert.match(markdown, /\$\$/)
+    }
+    if (path === '/photos')
+      assert.equal((markdown.match(/!\[/g) || []).length, 8)
+    if (path === '/watch')
+      assert.ok((markdown.match(/!\[/g) || []).length > 20)
+  }
+
+  for (const accept of ['text/html', 'text/markdown']) {
+    const response = await fetch(new URL('/does-not-exist', base), { headers: { Accept: accept } })
+    assert.equal(response.status, 404)
+    assert.match(await response.text(), /404/)
+    const head = await fetch(new URL('/posts/home-network', base), { method: 'HEAD', headers: { Accept: accept } })
+    assert.equal(head.status, 200)
+    assert.equal(head.headers.get('content-type')?.replace(/;\s*/g, ';'), `${accept};charset=utf-8`)
+    assert.equal(await head.text(), '')
+  }
+
+  const redirect = await fetch(new URL('/blog?from=test', base), { redirect: 'manual' })
+  assert.equal(redirect.status, 301)
+  assert.equal(new URL(redirect.headers.get('location')!).pathname, '/posts')
+  assert.equal(new URL(redirect.headers.get('location')!).search, '?from=test')
+  assert.equal((await fetch(new URL('/', base), { headers: { Accept: 'application/json' } })).status, 406)
+  assert.equal((await fetch(new URL('/', base), { method: 'POST' })).status, 405)
+  assert.equal((await fetch(new URL('/assets/missing.js', base))).status, 404)
+  for (const path of ['/favicon.svg', '/feed.xml', '/sitemap.xml'])
+    assert.equal((await fetch(new URL(path, base))).status, 200, path)
+})
+
+test('Matrix discovery preserves JSON and cross-origin discovery', options, async () => {
+  for (const path of ['/.well-known/matrix/client', '/.well-known/matrix/server']) {
+    for (const accept of ['application/json', 'text/markdown']) {
+      const response = await fetch(new URL(path, base), { headers: { Accept: accept, Origin: 'https://app.element.io' } })
+      assert.equal(response.status, 200)
+      assert.match(response.headers.get('content-type')!, /application\/json/)
+      assert.equal(response.headers.get('access-control-allow-origin'), '*')
+      const document = await response.json()
+      assert.ok(document['m.homeserver'] || document['m.server'])
+    }
+  }
+})
