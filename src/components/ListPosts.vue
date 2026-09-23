@@ -8,7 +8,7 @@ const props = defineProps<{
   extra?: Post[]
 }>()
 
-const { englishOnly, showHidden } = usePreferences()
+const { englishOnly } = usePreferences()
 
 const { data: articles } = await useAsyncData('post-list', () => queryCollection('pages').all())
 const routes = computed(() => (articles.value ?? [])
@@ -19,7 +19,6 @@ const routes = computed(() => (articles.value ?? [])
 const posts = computed(() =>
   [...(props.posts || routes.value), ...props.extra || []]
     .sort((a, b) => +new Date(b.date) - +new Date(a.date))
-    .filter(i => !i.hidden || showHidden.value)
     .filter(i => !englishOnly.value || !i.lang || i.lang === 'en'),
 )
 

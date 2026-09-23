@@ -34,7 +34,7 @@ test('every page returns SSR content and its own metadata under concurrent reque
 })
 
 test('Markdown, HEAD, negotiation, redirects, 404s and static assets work in Workers', options, async () => {
-  for (const path of ['/', '/posts', '/photos', '/watch', '/posts/home-network', '/posts/leetcode/3389']) {
+  for (const path of ['/', '/posts', '/photos', '/watch', '/posts/home-network']) {
     const response = await fetch(new URL(path, base), { headers: { Accept: 'text/markdown' } })
     const markdown = await response.text()
     assert.equal(response.status, 200, path)
@@ -44,10 +44,7 @@ test('Markdown, HEAD, negotiation, redirects, 404s and static assets work in Wor
     assert.doesNotMatch(markdown, /<!doctype|<script|<nav|data-markdown-ignore/i, path)
     if (path === '/posts/home-network')
       assert.match(markdown, /```mermaid\n/)
-    if (path === '/posts/leetcode/3389') {
-      assert.match(markdown, /```python\n/)
-      assert.match(markdown, /\$\$/)
-    }
+
     if (path === '/photos')
       assert.equal((markdown.match(/!\[/g) || []).length, 8)
     if (path === '/watch')
@@ -85,5 +82,21 @@ test('Matrix discovery preserves JSON and cross-origin discovery', options, asyn
       const document = await response.json()
       assert.ok(document['m.homeserver'] || document['m.server'])
     }
+  }
+})
+
+test('removed hidden articles are absent from routes, feed and sitemap', options, async () => {
+  const paths = ['/posts/leetcode/3389', '/posts/algorithm/carpool-home', '/posts/neural-wasm-vm', '/posts/codex-apply-patch-internals']
+  for (const path of paths) {
+    for (const accept of ['text/html', 'text/markdown'])
+      assert.equal((await fetch(new URL(path, base), { headers: { Accept: accept } })).status, 404, path)
+  }
+  for (const path of ['/posts', '/feed.xml', '/sitemap.xml']) {
+    const response = await fetch(new URL(path, base))
+    assert.equal(response.status, 200)
+    const body = await response.text()
+    for (const removed of paths)
+      assert.ok(!body.includes(removed), `${path} contains ${removed}`)
+    assert.ok(!body.includes('Show Hidden'))
   }
 })

@@ -5,6 +5,7 @@ import matter from 'gray-matter'
 import sharp from 'sharp'
 
 // Generate share images in Node before Nuxt copies public assets to Workers.
+await fs.emptyDir('public/og')
 const template = await fs.readFile('scripts/og-template.svg', 'utf8')
 for (const file of await fg('content/posts/**/*.md')) {
   if (basename(file) === 'index.md')
