@@ -2,7 +2,7 @@
 import { useRoute } from 'vue-router'
 import { usePreferences } from '../logics'
 
-const { englishOnly, showHidden } = usePreferences()
+const { englishOnly } = usePreferences()
 
 const inactiveStyle = 'opacity-20 hover:opacity-50'
 const activeStyle = 'opacity-100 underline'
@@ -16,10 +16,6 @@ const route = useRoute()
       <button flex="~ gap1" items-center op30 text-sm @click="englishOnly = !englishOnly">
         <div :i="englishOnly ? 'carbon-checkbox-checked' : 'carbon-checkbox'" />
         English Only
-      </button>
-      <button flex="~ gap1" items-center op30 text-sm @click="showHidden = !showHidden">
-        <div :i="showHidden ? 'carbon-checkbox-checked' : 'carbon-checkbox'" />
-        Show Hidden
       </button>
     </div>
 

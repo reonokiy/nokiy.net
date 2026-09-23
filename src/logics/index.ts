@@ -8,9 +8,8 @@ dayjs.extend(utc)
 const usePreferencesStore = defineStore('preferences', () => {
   const isDark = useDark({ storageKey: 'vueuse-color-scheme' })
   const englishOnly = useLocalStorage('nokiy-english-only', false, { initOnMounted: true })
-  const showHidden = useLocalStorage('nokiy-show-hidden', false, { initOnMounted: true })
   const galleryView = useLocalStorage<'cover' | 'contain'>('nokiy-gallery-view', 'cover', { initOnMounted: true })
-  return { isDark, englishOnly, showHidden, galleryView }
+  return { isDark, englishOnly, galleryView }
 })
 
 export function usePreferences() {

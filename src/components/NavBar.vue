@@ -3,7 +3,6 @@ import IconRss from '~icons/la/rss-square'
 import IconArrowUp from '~icons/ri/arrow-up-line'
 import IconArticle from '~icons/ri/article-line'
 import IconCamera from '~icons/ri/camera-3-line'
-import IconFilm from '~icons/ri/film-line'
 import IconGithub from '~icons/uil/github-alt'
 
 function toTop() {
@@ -14,11 +13,10 @@ function toTop() {
 }
 
 const { y: scroll } = useWindowScroll()
-const route = useRoute()
 </script>
 
 <template>
-  <header data-markdown-ignore class="header z-40" :class="route.path === '/watch' ? 'fixed inset-x-0 top-0' : 'relative'">
+  <header data-markdown-ignore class="header z-40 relative">
     <RouterLink
       class="w-10 h-10 absolute xl:fixed m-5 select-none outline-none"
       to="/"
@@ -37,15 +35,12 @@ const route = useRoute()
     </button>
     <nav class="nav">
       <div class="spacer" />
-      <div class="right" print:op0 :style="route.path === '/watch' ? { color: 'white' } : {}">
+      <div class="right" print:op0>
         <RouterLink to="/posts" title="Blog">
           <IconArticle class="nav-icon" aria-hidden="true" />
         </RouterLink>
         <RouterLink to="/photos" title="Photos">
           <IconCamera class="nav-icon" aria-hidden="true" />
-        </RouterLink>
-        <RouterLink to="/watch" title="Watch">
-          <IconFilm class="nav-icon" aria-hidden="true" />
         </RouterLink>
         <!-- <RouterLink to="/chat" title="Let's Chat">
           <div i-ri-chat-1-line />

@@ -12,7 +12,6 @@ export interface Post {
   video?: boolean
   inperson?: boolean
   redirect?: string
-  hidden?: boolean
 }
 
 export interface Talk {

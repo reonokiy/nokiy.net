@@ -12,7 +12,6 @@ export default defineContentConfig({
         duration: z.string().optional(),
         type: z.string().default('blog'),
         draft: z.boolean().default(false),
-        hidden: z.boolean().default(false),
         noNav: z.boolean().default(false),
         tocAlwaysOn: z.boolean().default(false),
         redirect: z.string().optional(),
