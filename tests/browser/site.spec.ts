@@ -53,3 +53,32 @@ test('client navigation, post filters, theme and image preview work', async ({ p
   await page.keyboard.press('Escape')
   await expect(page.locator('img[object-contain]')).toHaveCount(0)
 })
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`navigation icons render without CSS masks in ${colorScheme} mode`, async ({ browser }) => {
+    const context = await browser.newContext({ colorScheme, javaScriptEnabled: false })
+    const page = await context.newPage()
+    await page.goto('/')
+    // Navigation must remain visible in the server-rendered document, even
+    // where data-URL masks are blocked or unsupported.
+    await page.evaluate(() => {
+      const style = document.createElement('style')
+      style.textContent = '* { mask: none !important; -webkit-mask: none !important; }'
+      document.head.append(style)
+    })
+    await page.locator('html').evaluate((el, dark) => el.classList.toggle('dark', dark), colorScheme === 'dark')
+    for (const title of ['Blog', 'Photos', 'Watch', 'GitHub', 'RSS', 'Toggle Color Scheme']) {
+      const icon = page.locator(`nav [title="${title}"] svg:visible`)
+      await expect(icon).toHaveCount(1)
+      await expect(icon).toBeVisible()
+      expect(await icon.locator('path').count()).toBeGreaterThan(0)
+      const bounds = await icon.boundingBox()
+      expect(bounds?.width).toBeGreaterThan(12)
+      expect(bounds?.height).toBeGreaterThan(12)
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    for (const title of ['Blog', 'Photos', 'Watch', 'Toggle Color Scheme'])
+      await expect(page.locator(`nav [title="${title}"] svg:visible`)).toBeInViewport()
+    await context.close()
+  })
+}
