@@ -1,3 +1,5 @@
+import type { MermaidConfig } from 'mermaid'
+
 export type MermaidThemeMode = 'light' | 'dark'
 
 type MermaidModule = Awaited<typeof import('mermaid/dist/mermaid.esm.mjs')>['default']
@@ -81,8 +83,9 @@ const darkThemeVariables = {
 let clientMermaidPromise: Promise<MermaidModule> | undefined
 let renderId = 0
 
-export function getMermaidConfig(mode: MermaidThemeMode) {
+export function getMermaidConfig(mode: MermaidThemeMode): MermaidConfig {
   return {
+    htmlLabels: false,
     flowchart: {
       curve: 'basis',
       htmlLabels: false,

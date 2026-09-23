@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { isDark, toggleDark } from '~/logics'
+import { usePreferences } from '~/logics'
+
+const { isDark, toggleDark } = usePreferences()
 </script>
 
 <template>

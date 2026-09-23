@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import sponsors from '../data/sponsors-circles.json'
+import rawSponsors from '../data/sponsors-circles.json'
+
+interface SponsorCircle { id: string, name?: string, login: string, radius: number, position: { x: number, y: number }, org?: boolean, link?: string, avatar?: string }
+const sponsors = rawSponsors as SponsorCircle[]
 
 const lastHovered = ref<string[]>([])
 

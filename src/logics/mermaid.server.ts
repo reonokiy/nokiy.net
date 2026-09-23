@@ -1,3 +1,4 @@
+import type { DOMWindow } from 'jsdom'
 import type { MermaidThemeMode } from './mermaid'
 import { getMermaidConfig } from './mermaid'
 
@@ -88,7 +89,7 @@ async function createServerEnvironment(): Promise<ServerEnvironment> {
   }
 }
 
-function applyServerGlobals(window: Window & typeof globalThis) {
+function applyServerGlobals(window: DOMWindow) {
   const previous = new Map<string, PropertyDescriptor | undefined>()
 
   for (const key of serverGlobalKeys) {
@@ -111,7 +112,7 @@ function applyServerGlobals(window: Window & typeof globalThis) {
   }
 }
 
-function installSvgPolyfills(window: Window & typeof globalThis) {
+function installSvgPolyfills(window: DOMWindow) {
   const prototypes = [
     window.SVGElement?.prototype,
     window.SVGGraphicsElement?.prototype,

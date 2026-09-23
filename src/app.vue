@@ -76,7 +76,7 @@ onKeyStroke('Escape', (e) => {
 <template>
   <NavBar />
   <main :class="route.path === '/watch' ? 'of-x-hidden watch-main' : 'px-7 py-10 of-x-hidden'">
-    <RouterView />
+    <NuxtPage />
     <Footer v-if="route.path !== '/watch'" :key="route.path" />
   </main>
   <Transition name="fade">

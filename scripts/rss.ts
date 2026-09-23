@@ -24,7 +24,7 @@ async function run() {
 }
 
 async function buildBlogRSS() {
-  const files = await fg('pages/posts/**/*.md')
+  const files = await fg('content/posts/**/*.md')
 
   const options = {
     title: 'Nokiy',
@@ -59,7 +59,7 @@ async function buildBlogRSS() {
             date: new Date(data.date),
             content: html,
             author: [AUTHOR],
-            link: DOMAIN + i.replace(/^pages(.+)\.md$/, '$1'),
+            link: DOMAIN + i.replace(/^content(.+)\.md$/, '$1'),
           }
         }),
     ))
@@ -80,17 +80,17 @@ async function writeFeed(name: string, options: FeedOptions, items: Item[]) {
   items.forEach(item => feed.addItem(item))
   // items.forEach(i=> console.log(i.title, i.date))
 
-  await fs.ensureDir(dirname(`./dist/${name}`))
-  await fs.writeFile(`./dist/${name}.xml`, feed.rss2(), 'utf-8')
-  await fs.writeFile(`./dist/${name}.atom`, feed.atom1(), 'utf-8')
-  await fs.writeFile(`./dist/${name}.json`, feed.json1(), 'utf-8')
+  await fs.ensureDir(dirname(`./public/${name}`))
+  await fs.writeFile(`./public/${name}.xml`, feed.rss2(), 'utf-8')
+  await fs.writeFile(`./public/${name}.atom`, feed.atom1(), 'utf-8')
+  await fs.writeFile(`./public/${name}.json`, feed.json1(), 'utf-8')
 }
 
 async function buildSitemap() {
-  const htmlFiles = await fg('dist/**/*.html', { ignore: ['dist/404.html'] })
+  const pages = await fg('content/**/*.md')
 
-  const urls = htmlFiles.map((file) => {
-    const path = file.replace('dist', '').replace(/\/index\.html$/, '/').replace(/\.html$/, '')
+  const urls = pages.filter(file => !file.includes('[')).map((file) => {
+    const path = file.replace(/^content/, '').replace(/\.md$/, '').replace(/\/index$/, '') || '/'
     return `  <url><loc>${DOMAIN}${path}</loc></url>`
   })
 
@@ -99,7 +99,7 @@ async function buildSitemap() {
 ${urls.join('\n')}
 </urlset>`
 
-  await fs.writeFile('./dist/sitemap.xml', sitemap, 'utf-8')
+  await fs.writeFile('./public/sitemap.xml', sitemap, 'utf-8')
 }
 
 run()

@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import {
   createLocalFontProcessor,
 } from '@unocss/preset-web-fonts/local'
@@ -11,6 +12,7 @@ import {
 } from 'unocss'
 
 export default defineConfig({
+  content: { filesystem: [resolve(import.meta.dirname, 'content/**/*.md'), resolve(import.meta.dirname, 'nuxt.config.ts')] },
   shortcuts: [
     {
       'bg-base': 'bg-white dark:bg-black',

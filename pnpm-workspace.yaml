@@ -3,17 +3,33 @@ catalogMode: prefer
 shellEmulator: true
 
 trustPolicy: no-downgrade
+
+# Babel 7 requires this established semver 6 release, published before provenance.
+trustPolicyExclude:
+  - semver@6.3.1
 packages: []
 
 catalog:
-  '@cloudflare/vite-plugin': ^1.25.6
   '@mdit/plugin-katex': ^0.25.1
+  '@nuxt/content': 3.16.1
+  '@pinia/nuxt': ^0.11.3
+  '@playwright/test': ^1.55.0
   '@types/js-yaml': ^4.0.9
+  '@types/jsdom': ^30.0.0
+  '@types/turndown': ^5.0.6
+  '@unocss/nuxt': 66.5.10
+  '@vueuse/nuxt': ^14.1.0
   js-yaml: ^4.1.1
   jsdom: ^29.1.1
   katex: ^0.16.35
   markdown-it-footnote: ^4.0.0
   mermaid: ^11.15.0
+  nuxt: 4.5.2
+  rehype-katex: ^7.0.1
+  remark-math: ^6.0.0
+  turndown: ^7.2.4
+  turndown-plugin-gfm: ^1.0.2
+  vue-tsc: ^3.1.0
   wrangler: ^4.69.0
 
 catalogs:
@@ -22,7 +38,6 @@ catalogs:
     '@shikijs/transformers': ^3.20.0
     '@shikijs/twoslash': ^3.20.0
     '@unocss/preset-web-fonts': ^66.5.10
-    '@vitejs/plugin-vue': ^6.0.3
     gray-matter: ^4.0.3
     markdown-it: ^14.1.0
     markdown-it-anchor: ^9.2.0
@@ -31,15 +46,8 @@ catalogs:
     markdown-it-magic-link: ^0.1.4
     markdown-it-table-of-contents: ^1.1.0
     unocss: ^66.5.10
-    unplugin-auto-import: ^20.3.0
     unplugin-icons: ^22.5.0
-    unplugin-vue-components: ^30.0.0
-    unplugin-vue-markdown: ^29.2.0
-    unplugin-vue-router: ^0.19.1
     vite: ^7.3.0
-    vite-plugin-inspect: ^11.3.3
-    vite-plugin-optimize-exclude: ^0.0.1
-    vite-ssg: ^28.2.2
     vite-svg-loader: ^5.1.0
   dev:
     '@antfu/eslint-config': ^6.7.2
@@ -85,9 +93,8 @@ catalogs:
     shiki: ^3.20.0
     shiki-magic-move: ^1.2.1
     simplex-noise: ^4.0.3
-    vue: ^3.5.26
-    vue-router: ^4.6.4
-    vue-router-better-scroller: ^0.0.0
+    vue: ^3.5.40
+    vue-router: ^5.2.0
   types:
     '@types/d3-hierarchy': ^3.1.7
     '@types/d3-shape': ^3.1.7

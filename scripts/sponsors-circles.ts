@@ -1,12 +1,24 @@
 import fs from 'node:fs/promises'
 import { hierarchy, pack } from 'd3-hierarchy'
-import _sponsors from '../temp/sponsors.json'
+import rawSponsors from '../temp/sponsors.json'
 
-const amountMax = Math.max(1, ..._sponsors.map(sponsor => sponsor.amount))
+interface Sponsor {
+  amount: number
+}
+
+interface LayoutNode {
+  id: string
+  amount?: number
+  children?: LayoutNode[]
+}
+
+// The generated JSON may be empty; do not infer its element type as never.
+const source: Sponsor[] = rawSponsors
+const amountMax = Math.max(1, ...source.map(sponsor => sponsor.amount))
 const RADIUS_MIN = 8
 const RADIUS_MAX = 300
 
-const sponsors = _sponsors
+const sponsors = source
   .filter(sponsor => sponsor.amount > 0)
   .map((sponsor, idx) => ({
     id: `sponsor-${idx}`,
@@ -18,14 +30,14 @@ const sponsors = _sponsors
     ...sponsor,
   }))
 
-const root = hierarchy({ children: sponsors, id: 'root' })
+const root = hierarchy<LayoutNode>({ children: sponsors, id: 'root' })
   .sum(d => 1 + lerp(RADIUS_MIN, RADIUS_MAX, (Math.max(0.1, d.amount || 0) / amountMax) ** 0.9))
   .sort((a, b) => (b.value || 0) - (a.value || 0))
 
-const p = pack<typeof sponsors[0]>()
+const p = pack<LayoutNode>()
 p.size([500, 500])
 p.padding(2)
-const circles = p(root as any).descendants().slice(1)
+const circles = p(root).descendants().slice(1)
 
 for (const circle of circles) {
   const id = circle.data.id

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { talks } from '../../data/talks'
-import { englishOnly, formatDate } from '../logics'
+import { formatDate, usePreferences } from '../logics'
+
+const { englishOnly } = usePreferences()
 
 function getSlug(title: string) {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-+/g, '-')

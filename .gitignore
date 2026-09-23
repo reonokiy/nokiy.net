@@ -23,3 +23,14 @@ public/og
 !.dev.vars.example
 .env*
 !.env.example
+
+.nuxt
+.output
+.data
+playwright-report
+test-results
+
+public/feed.xml
+public/feed.atom
+public/feed.json
+public/sitemap.xml
