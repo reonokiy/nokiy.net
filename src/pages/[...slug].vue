@@ -4,7 +4,7 @@ const { data: page } = await useAsyncData(() => `page:${route.path}`, () => quer
 if (!page.value && import.meta.server)
   setResponseStatus(404)
 const frontmatter = computed(() => page.value || { title: '404 - Page not found', noNav: true })
-const fullWidth = computed(() => ['/photos', '/watch'].includes(route.path))
+const fullWidth = computed(() => route.path === '/photos')
 provide('page-toc', computed(() => page.value?.body?.toc?.links || []))
 useHead(() => ({ title: frontmatter.value.title }))
 useSeoMeta({

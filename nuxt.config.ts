@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 import Icons from 'unplugin-icons/vite'
 import SVG from 'vite-svg-loader'
 import { contentDatabaseId } from './config/deployment'
-import { PhotoMetaPlugin, WatchDataPlugin } from './scripts/media-plugins'
+import { PhotoMetaPlugin } from './scripts/media-plugins'
 import { MermaidPlugin } from './scripts/mermaid-plugin'
 
 export default defineNuxtConfig({
@@ -59,7 +59,7 @@ export default defineNuxtConfig({
     },
     'components:extend': function (components) {
       for (const component of components) {
-        if (['PhotoGalleryAll', 'PosterWall', 'SubNav', 'ListPosts', 'MermaidDiagram', 'TableOfContents', 'ProsePre'].includes(component.pascalName))
+        if (['PhotoGalleryAll', 'SubNav', 'ListPosts', 'MermaidDiagram', 'TableOfContents', 'ProsePre'].includes(component.pascalName))
           component.global = true
       }
     },
@@ -75,7 +75,7 @@ export default defineNuxtConfig({
     '/.well-known/matrix/**': { headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json; charset=utf-8' } },
   },
   vite: {
-    plugins: [MermaidPlugin(), WatchDataPlugin(), PhotoMetaPlugin(), Icons(), SVG({ svgo: false, defaultImport: 'url' })],
+    plugins: [MermaidPlugin(), PhotoMetaPlugin(), Icons(), SVG({ svgo: false, defaultImport: 'url' })],
   },
   nitro: {
     preset: 'cloudflare_module',

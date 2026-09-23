@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const pages = ['/', '/posts', '/photos', '/watch', '/posts/home-network']
+const pages = ['/', '/posts', '/photos', '/posts/home-network']
 for (const path of pages) {
   test(`hydrates ${path} without browser errors`, async ({ page }) => {
     const errors: string[] = []
@@ -26,8 +26,6 @@ for (const path of pages) {
     }
     if (path === '/photos')
       expect(await page.locator('article img').count()).toBe(8)
-    if (path === '/watch')
-      expect(await page.locator('article img').count()).toBeGreaterThan(20)
     if (path === '/posts/home-network')
       await expect(page.locator('.mermaid-figure svg')).toHaveCount(2)
   })
@@ -62,7 +60,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       document.head.append(style)
     })
     await page.locator('html').evaluate((el, dark) => el.classList.toggle('dark', dark), colorScheme === 'dark')
-    for (const title of ['Blog', 'Photos', 'Watch', 'GitHub', 'RSS', 'Toggle Color Scheme']) {
+    for (const title of ['Blog', 'Photos', 'GitHub', 'RSS', 'Toggle Color Scheme']) {
       const icon = page.locator(`nav [title="${title}"] svg:visible`)
       await expect(icon).toHaveCount(1)
       await expect(icon).toBeVisible()
@@ -72,7 +70,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(bounds?.height).toBeGreaterThan(12)
     }
     await page.setViewportSize({ width: 390, height: 844 })
-    for (const title of ['Blog', 'Photos', 'Watch', 'Toggle Color Scheme'])
+    for (const title of ['Blog', 'Photos', 'Toggle Color Scheme'])
       await expect(page.locator(`nav [title="${title}"] svg:visible`)).toBeInViewport()
     await context.close()
   })

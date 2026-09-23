@@ -1,41 +1,5 @@
 import fs from 'fs-extra'
-import yaml from 'js-yaml'
 import sharp from 'sharp'
-
-const WATCH_DATA_ID = 'virtual:watch-data'
-
-export function WatchDataPlugin() {
-  const WATCH_TYPES = ['movie', 'drama', 'anime'] as const
-
-  async function loadWatchData() {
-    const { default: fg } = await import('fast-glob')
-    const result: Record<string, any[]> = {}
-
-    for (const type of WATCH_TYPES) {
-      const files = await fg(`watch/${type}/*.yaml`, { cwd: process.cwd() })
-      result[type] = files.map((file) => {
-        const raw = fs.readFileSync(file, 'utf-8')
-        return yaml.load(raw) as any
-      })
-    }
-
-    return result
-  }
-
-  return {
-    name: 'watch-data',
-    resolveId(id: string) {
-      if (id === WATCH_DATA_ID)
-        return `\0${WATCH_DATA_ID}`
-    },
-    async load(id: string) {
-      if (id !== `\0${WATCH_DATA_ID}`)
-        return
-      const data = await loadWatchData()
-      return `export default ${JSON.stringify(data)}`
-    },
-  }
-}
 
 const PHOTO_META_ID = 'virtual:photo-meta'
 
