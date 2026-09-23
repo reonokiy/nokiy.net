@@ -19,6 +19,7 @@ test('every page returns SSR content and its own metadata under concurrent reque
     assert.equal(response.headers.get('vary'), 'Accept')
     assert.match(html, /<article[\s>]/, path)
     assert.doesNotMatch(html, /<!--app-html-->/, path)
+    assert.doesNotMatch(html, /<link[^>]+rel="prefetch"/, path)
     assert.equal((html.match(/<title>/g) ?? []).length, 1, path)
     const { data } = matter(await readFile(file, 'utf8'))
     if (data.title)

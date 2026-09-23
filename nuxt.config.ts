@@ -52,6 +52,11 @@ export default defineNuxtConfig({
     },
   },
   hooks: {
+    // Cloudflare refuses Sec-Purpose: prefetch for Worker requests (503).
+    // Keep critical preload/modulepreload hints; load optional chunks on demand.
+    'build:manifest': function (manifest) {
+      for (const chunk of Object.values(manifest)) chunk.prefetch = false
+    },
     'components:extend': function (components) {
       for (const component of components) {
         if (['PhotoGalleryAll', 'PosterWall', 'SubNav', 'ListPosts', 'MermaidDiagram', 'TableOfContents', 'ProsePre'].includes(component.pascalName))
