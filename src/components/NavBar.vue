@@ -1,4 +1,11 @@
 <script setup lang="ts">
+import IconRss from '~icons/la/rss-square'
+import IconArrowUp from '~icons/ri/arrow-up-line'
+import IconArticle from '~icons/ri/article-line'
+import IconCamera from '~icons/ri/camera-3-line'
+import IconFilm from '~icons/ri/film-line'
+import IconGithub from '~icons/uil/github-alt'
+
 function toTop() {
   window.scrollTo({
     top: 0,
@@ -26,28 +33,28 @@ const route = useRoute()
       :class="scroll > 300 ? 'op30' : 'op0! pointer-events-none'"
       @click="toTop()"
     >
-      <div i-ri-arrow-up-line />
+      <IconArrowUp class="nav-icon" aria-hidden="true" />
     </button>
     <nav class="nav">
       <div class="spacer" />
       <div class="right" print:op0 :style="route.path === '/watch' ? { color: 'white' } : {}">
         <RouterLink to="/posts" title="Blog">
-          <div i-ri-article-line />
+          <IconArticle class="nav-icon" aria-hidden="true" />
         </RouterLink>
         <RouterLink to="/photos" title="Photos">
-          <div i-ri-camera-3-line />
+          <IconCamera class="nav-icon" aria-hidden="true" />
         </RouterLink>
         <RouterLink to="/watch" title="Watch">
-          <div i-ri-film-line />
+          <IconFilm class="nav-icon" aria-hidden="true" />
         </RouterLink>
         <!-- <RouterLink to="/chat" title="Let's Chat">
           <div i-ri-chat-1-line />
         </RouterLink> -->
         <a href="https://github.com/reonokiy" target="_blank" title="GitHub" class="lt-md:hidden">
-          <div i-uil-github-alt />
+          <IconGithub class="nav-icon" aria-hidden="true" />
         </a>
         <a href="/feed.xml" target="_blank" title="RSS" class="lt-md:hidden">
-          <div i-la-rss-square style="font-size:1.25rem; margin: 0 -0.125rem;" />
+          <IconRss class="nav-icon rss-icon" aria-hidden="true" />
         </a>
         <ToggleTheme />
       </div>
@@ -56,6 +63,18 @@ const route = useRoute()
 </template>
 
 <style scoped>
+.nav-icon {
+  display: inline-block;
+  width: 1.2em;
+  height: 1.2em;
+  vertical-align: text-bottom;
+}
+
+.rss-icon {
+  font-size: 1.25rem;
+  margin: 0 -0.125rem;
+}
+
 .header h1 {
   margin-bottom: 0;
 }
