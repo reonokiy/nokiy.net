@@ -74,16 +74,6 @@ const { y: scroll } = useWindowScroll()
   margin-bottom: 0;
 }
 
-.brand-link {
-  opacity: 0.48;
-  transition: opacity 0.2s ease;
-}
-
-.brand-link:hover,
-.brand-link:focus-visible {
-  opacity: 0.8;
-}
-
 .brand-link:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 4px;
