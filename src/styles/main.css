@@ -2,7 +2,8 @@
   --c-bg: #fff;
   --c-scrollbar: #eee;
   --c-scrollbar-hover: #bbb;
-  color-scheme: light dark;
+  color: #374151;
+  color-scheme: light;
 }
 
 html {
@@ -15,6 +16,7 @@ html.dark {
   --c-bg: #050505;
   --c-scrollbar: #111;
   --c-scrollbar-hover: #222;
+  color: #e5e7eb;
   color-scheme: dark;
 }
 
