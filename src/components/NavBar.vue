@@ -18,9 +18,9 @@ const { y: scroll } = useWindowScroll()
 <template>
   <header data-markdown-ignore class="header z-40 relative">
     <RouterLink
-      class="w-10 h-10 absolute xl:fixed m-5 select-none outline-none"
+      class="brand-link w-11 h-11 flex items-center justify-center absolute xl:fixed m-5 select-none"
       to="/"
-      focusable="false"
+      aria-label="Nokiy home"
     >
       <Logo />
     </RouterLink>
@@ -74,10 +74,10 @@ const { y: scroll } = useWindowScroll()
   margin-bottom: 0;
 }
 
-.logo {
-  position: absolute;
-  top: 1.5rem;
-  left: 1.5rem;
+.brand-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+  border-radius: 4px;
 }
 
 .nav {
