@@ -60,6 +60,10 @@ rules, which would duplicate `Access-Control-Allow-Origin` and break CORS.
 
 ## Markdown responses
 
+The public agent guide is served at [`/AGENTS.md`](https://nokiy.net/AGENTS.md)
+from `public/AGENTS.md`, with `Content-Type: text/markdown; charset=utf-8`.
+It describes content discovery and Markdown requests for website visitors.
+
 ```sh
 curl -H 'Accept: text/markdown' https://nokiy.net/posts/home-network
 ```
