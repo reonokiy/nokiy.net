@@ -72,6 +72,7 @@ export default defineNuxtConfig({
     },
   },
   routeRules: {
+    '/AGENTS.md': { headers: { 'Content-Type': 'text/markdown; charset=utf-8' } },
     '/.well-known/matrix/**': { headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json; charset=utf-8' } },
   },
   vite: {
