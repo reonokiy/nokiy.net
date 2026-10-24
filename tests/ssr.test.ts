@@ -27,7 +27,7 @@ test('every page returns SSR content and its own metadata under concurrent reque
     if (path === '/photos')
       assert.match(html, /<img[^>]+\/_nuxt\/[^>]+>/)
     if (path === '/posts/home-network')
-      assert.match(html, /<svg[^>]+mermaid-/)
+      assert.match(html, /<svg[^>]+pele-flowchart/)
   }))
 })
 

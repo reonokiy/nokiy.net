@@ -1,10 +1,6 @@
 /// <reference types="vite/client" />
 /// <reference types="unplugin-icons/types/vue" />
 
-declare module 'mermaid/dist/mermaid.esm.mjs' {
-  export { default } from 'mermaid'
-}
-
 declare module '*.vue' {
   import type { DefineComponent } from 'vue'
 
@@ -19,7 +15,7 @@ declare module 'turndown-plugin-gfm' {
 }
 
 declare module 'virtual:mermaid-diagrams' {
-  const diagrams: Record<string, { light: string, dark: string }>
+  const diagrams: Record<string, string>
   export default diagrams
 }
 

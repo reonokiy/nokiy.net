@@ -26,20 +26,16 @@ flowchart TB
     Wifi["Wi-Fi / AP / 书房设备"]
   end
 
-  subgraph OtherRooms["其他房间和客厅"]
-    direction LR
+  subgraph LivingRoom["客厅"]
+    direction TB
+    LivingJack["客厅墙内网口"]
+    LivingDev["电视 / NAS / AP"]
+  end
 
-    subgraph OtherRoom["其他房间"]
-      direction TB
-      OtherJack["其他房间墙内网口"]
-      OtherDev["电脑 / 备用设备"]
-    end
-
-    subgraph LivingRoom["客厅"]
-      direction TB
-      LivingJack["客厅墙内网口"]
-      LivingDev["电视 / NAS / AP"]
-    end
+  subgraph OtherRoom["其他房间"]
+    direction TB
+    OtherJack["其他房间墙内网口"]
+    OtherDev["电脑 / 备用设备"]
   end
 
   ISP --> ONT
@@ -48,10 +44,10 @@ flowchart TB
   SWB -->|WAN 跳线| Router
   Router -->|LAN 跳线| SWB
   Router --> Wifi
-  SWA -->|LAN VLAN 3| OtherJack
   SWA -->|LAN VLAN 3| LivingJack
-  OtherJack --> OtherDev
+  SWA -->|LAN VLAN 3| OtherJack
   LivingJack --> LivingDev
+  OtherJack --> OtherDev
 ```
 
 按照这样的结构，我们就可以解决路由器放在弱电箱时 Wi-Fi 信号差、散热不好的问题，路由器也可以放到更居中的位置，提供更好的网络覆盖。

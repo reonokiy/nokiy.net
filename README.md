@@ -7,10 +7,10 @@ runs on Cloudflare Workers; Nuxt Content 3 queries a D1 content index. Markdown
 in `content/` remains the source of truth. Existing Vue components, UnoCSS styles,
 URLs, photos and watch data are retained. There is no SPA fallback or page SSG.
 
-Node 24 and pnpm 10.26.1 are used for builds. Node native SQLite is used only for
-local content processing; Workers use the `DB` D1 binding. Mermaid SVGs, photo
-metadata and share images are generated in Node during the build. Native image
-libraries and DOM emulation never run inside a Worker request.
+Node 24 and pnpm 12.15.0 are used for builds. Node native SQLite is used only for
+local content processing; Workers use the `DB` D1 binding. Mermaid SVGs are rendered
+with Pele; photo metadata and share images are also generated in Node during the
+build. Native image libraries never run inside a Worker request.
 
 ## Development and verification
 

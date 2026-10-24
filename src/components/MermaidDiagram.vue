@@ -6,11 +6,9 @@ const props = defineProps<{
 }>()
 
 const source = computed(() => decodeURIComponent(props.code))
-const lightSvg = shallowRef(diagrams[source.value]?.light ?? '')
-const darkSvg = shallowRef(diagrams[source.value]?.dark ?? '')
+const svg = shallowRef(diagrams[source.value] ?? '')
 const error = shallowRef<string>()
 const isRendering = shallowRef(false)
-const hasPrerenderedSvg = computed(() => !!lightSvg.value && !!darkSvg.value)
 
 async function renderOnClient() {
   if (import.meta.env.SSR)
@@ -19,10 +17,8 @@ async function renderOnClient() {
   error.value = undefined
 
   try {
-    const { renderMermaidPair } = await import('~/logics/mermaid')
-    const rendered = await renderMermaidPair(source.value)
-    lightSvg.value = rendered.light
-    darkSvg.value = rendered.dark
+    const { renderMermaidSvg } = await import('~/logics/mermaid')
+    svg.value = renderMermaidSvg(source.value)
   }
   catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
@@ -33,7 +29,7 @@ async function renderOnClient() {
 }
 
 onMounted(() => {
-  if (!hasPrerenderedSvg.value)
+  if (!svg.value)
     void renderOnClient()
 })
 
@@ -45,10 +41,7 @@ watch(source, () => {
 
 <template>
   <figure class="mermaid-figure" :data-mermaid="code" :class="{ 'is-rendering': isRendering, 'has-error': !!error }">
-    <div v-if="hasPrerenderedSvg" class="mermaid-render">
-      <div class="mermaid-variant mermaid-variant-light" v-html="lightSvg" />
-      <div class="mermaid-variant mermaid-variant-dark" v-html="darkSvg" />
-    </div>
+    <div v-if="svg" class="mermaid-render" v-html="svg" />
     <div v-else-if="!error" class="mermaid-loading" aria-hidden="true" />
     <div v-else class="mermaid-error-panel">
       <div class="mermaid-error-title">

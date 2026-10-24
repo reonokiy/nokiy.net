@@ -82,22 +82,33 @@ html.dark .prose .mermaid-figure {
   padding: 0;
   background: transparent;
   border-radius: 0;
+  --pele-bg: #fafafa;
+  --pele-fg: #262626;
+  --pele-muted: #525252;
+  --pele-line: #737373;
+  --pele-surface: #f0f0f0;
+  --pele-surface-alt: #f7f7f7;
+  --pele-border: #a3a3a3;
+  --pele-accent: #404040;
+  --pele-font: Inter, 'Noto Sans SC', sans-serif;
 }
 
-.prose .mermaid-variant {
-  display: none;
+html.dark .prose .mermaid-render {
+  --pele-bg: #0e0e0e;
+  --pele-fg: #e5e5e5;
+  --pele-muted: #b3b3b3;
+  --pele-line: #a3a3a3;
+  --pele-surface: #1c1c1c;
+  --pele-surface-alt: #141414;
+  --pele-border: #525252;
+  --pele-accent: #d4d4d4;
 }
 
-html:not(.dark) .prose .mermaid-variant-light,
-html.dark .prose .mermaid-variant-dark {
-  display: block;
-}
-
-.prose .mermaid-variant svg {
+.prose .mermaid-render svg {
   display: block;
   height: auto;
   margin: 0 auto;
-  max-width: none;
+  max-width: 100%;
 }
 
 .prose .mermaid-loading {

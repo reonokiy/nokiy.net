@@ -21,18 +21,19 @@ for (const path of pages) {
       expect(await page.locator('article .i-carbon-at').evaluate(el => getComputedStyle(el).maskImage)).not.toBe('none')
     }
     if (path === '/posts/home-network') {
-      await expect(page.locator('.mermaid-variant-light svg')).toContainText('户外运营商进线')
-      await expect(page.locator('.mermaid-variant-light foreignObject')).toHaveCount(0)
+      await expect(page.locator('.mermaid-render svg')).toContainText('户外运营商进线')
+      await expect(page.locator('.mermaid-render foreignObject')).toHaveCount(0)
     }
     if (path === '/photos')
       expect(await page.locator('article img').count()).toBe(8)
     if (path === '/posts/home-network')
-      await expect(page.locator('.mermaid-figure svg')).toHaveCount(2)
+      await expect(page.locator('.mermaid-figure svg')).toHaveCount(1)
   })
 }
 
 test('client navigation, theme and image preview work', async ({ page }) => {
   await page.goto('/')
+  await page.waitForFunction(() => !!(document.querySelector('#__nuxt') as any)?.__vue_app__)
   await page.getByRole('link', { name: 'writing', exact: true }).click()
   await expect(page).toHaveURL(/\/posts$/)
   await expect(page.getByRole('link', { name: /用纯神经网络实现/ })).toHaveCount(0)

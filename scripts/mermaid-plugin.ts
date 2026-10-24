@@ -2,22 +2,22 @@ import type { Plugin } from 'vite'
 import fg from 'fast-glob'
 import fs from 'fs-extra'
 import MarkdownIt from 'markdown-it'
-import { renderMermaidPairOnServer } from '../src/logics/mermaid.server'
+import { renderMermaidSvg } from '../src/logics/mermaid'
 
-// DOM emulation stays in the Node build process, never in a Worker request.
+// Render diagrams at build time so article SVGs are present in the initial HTML.
 export function MermaidPlugin(): Plugin {
   const id = 'virtual:mermaid-diagrams'
   let diagrams: Promise<string> | undefined
 
   async function loadDiagrams() {
-    const result: Record<string, { light: string, dark: string }> = {}
+    const result: Record<string, string> = {}
     const parser = new MarkdownIt()
     for (const file of await fg('content/**/*.md')) {
       const tokens = parser.parse(await fs.readFile(file, 'utf8'), {})
       for (const token of tokens) {
         if (token.type === 'fence' && token.info.trim() === 'mermaid') {
           const code = token.content.trim()
-          result[code] ??= await renderMermaidPairOnServer(code)
+          result[code] ??= renderMermaidSvg(code)
         }
       }
     }
