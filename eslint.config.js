@@ -12,6 +12,8 @@ export default antfu(
     pnpm: true,
   },
 ).removeRules(
+  // Keep the project's compact layout when upgrading the preset.
+  'antfu/reasonable-newline',
   'no-labels',
   'no-lone-blocks',
   'no-restricted-syntax',

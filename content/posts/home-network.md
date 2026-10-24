@@ -84,27 +84,26 @@ flowchart TB
 
 对于弱电箱交换机 A，按照下表配置 VLAN：
 
-| 端口 | 连接对象 | VLAN 1 | VLAN 2 | VLAN 3 | PVID |
-| --- | --- | --- | --- | --- | --- |
-| `A1` | 去书房交换机 B | excluded | tagged | tagged | `1` 或默认 |
-| `A2` | 光猫 | excluded | untagged | excluded | `2` |
-| `A3` | 去其他房间 | excluded | excluded | untagged | `3` |
-| `A4` ~ `A8` | 去客厅 / 其他预埋家庭内网网线 | excluded | excluded | untagged | `3` |
+| 端口        | 连接对象                      | VLAN 1   | VLAN 2   | VLAN 3   | PVID       |
+| ----------- | ----------------------------- | -------- | -------- | -------- | ---------- |
+| `A1`        | 去书房交换机 B                | excluded | tagged   | tagged   | `1` 或默认 |
+| `A2`        | 光猫                          | excluded | untagged | excluded | `2`        |
+| `A3`        | 去其他房间                    | excluded | excluded | untagged | `3`        |
+| `A4` ~ `A8` | 去客厅 / 其他预埋家庭内网网线 | excluded | excluded | untagged | `3`        |
 
 这里 `A1` 是两台交换机之间的干道口，要同时承载 `VLAN 2` 和 `VLAN 3`，所以这两个 VLAN 在 `A1` 上都设成 `tagged`。`A2` 接的是光猫，光猫不会打 tag，所以它所在的 `VLAN 2` 必须是 `untagged`，`PVID` 也设成 `2`，把从光猫来的无标签流量归到 `VLAN 2`。`A3` 以及 `A4~A8` 接的都是普通终端房间网口，所以 `VLAN 3` 设成 `untagged`，`PVID` 设成 `3`。
 
 对于书房交换机 B，按照下表配置 VLAN：
 
-| 端口 | 连接对象 | VLAN 1 | VLAN 2 | VLAN 3 | PVID |
-| --- | --- | --- | --- | --- | --- |
-| `B1` | 从弱电箱交换机 A 来 | excluded | tagged | tagged | `1` 或默认 |
-| `B2` | 主路由 `WAN` | excluded | untagged | excluded | `2` |
-| `B3` | 主路由 `LAN` | excluded | excluded | untagged | `3` |
-| `B4` ~ `B8` | 书房本地设备 / 其他空闲 LAN 口 | excluded | excluded | untagged | `3` |
+| 端口        | 连接对象                       | VLAN 1   | VLAN 2   | VLAN 3   | PVID       |
+| ----------- | ------------------------------ | -------- | -------- | -------- | ---------- |
+| `B1`        | 从弱电箱交换机 A 来            | excluded | tagged   | tagged   | `1` 或默认 |
+| `B2`        | 主路由 `WAN`                   | excluded | untagged | excluded | `2`        |
+| `B3`        | 主路由 `LAN`                   | excluded | excluded | untagged | `3`        |
+| `B4` ~ `B8` | 书房本地设备 / 其他空闲 LAN 口 | excluded | excluded | untagged | `3`        |
 
 这里 `B1` 是从弱电箱过来的干道口，和 `A1` 一样，要同时承载 `VLAN 2` 和 `VLAN 3`，所以这两个 VLAN 在 `B1` 上都设成 `tagged`。`B2` 接的是主路由 `WAN`，主路由 `WAN` 口通常也不会自己打这个 VLAN tag，所以这里把 `VLAN 2` 设成 `untagged`，`PVID` 也设成 `2`。`B3` 接的是主路由 `LAN`，所以把 `VLAN 3` 设成 `untagged`，`PVID` 设成 `3`。`B4` ~ `B8` 如果要给书房电脑、打印机、电视盒子之类设备用，也全部都放到 `VLAN 3`。也就是说，交换机 B 上除了 `WAN` 那一个口，其他空闲口都可以当普通 `LAN` 口来用。这里之所以要把这些 `LAN` 口设成 `untagged`，是因为大多数普通终端设备并不支持 `802.1Q VLAN`；如果你把端口设成 `tagged`，这些设备通常无法正确识别带标签的数据帧。
 
 这样一来，光猫出来的网络会通过 `VLAN 2` 到达主路由 `WAN`；主路由 `LAN` 回来的网络会通过 `VLAN 3` 回到弱电箱；最后弱电箱再把 `VLAN 3` 分发给其他房间和客厅。
-
 
 [^1]: 需要使用网管型交换机，才能手动配置 VLAN。

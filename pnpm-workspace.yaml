@@ -1,116 +1,133 @@
 catalogMode: prefer
-
-shellEmulator: true
+minimumReleaseAgeExcludePrune: true
 
 trustPolicy: no-downgrade
 
 # Babel 7 requires this established semver 6 release, published before provenance.
 trustPolicyExclude:
   - semver@6.3.1
+
+shellEmulator: true
 packages: []
 
+# The stub is redundant: parse-path already ships its own types.
+# archiver-utils only uses glob.sync, which is retained in glob 13.
+overrides:
+  archiver-utils@5>glob: ^13.0.6
+
+  parse-url@9>@types/parse-path: '-'
+# Nuxt's tooling can otherwise supply older optional peers to unctx 3.
+packageExtensions:
+  unctx@3:
+    dependencies:
+      oxc-parser: ^0.153.0
+      unplugin: ^3.4.0
+
+allowBuilds:
+  canvas: true
+  esbuild: true
+  exifreader: true
+  pnpm: true
+  sharp: true
+  simple-git-hooks: true
+  unrs-resolver: true
+  workerd: true
+
 catalog:
-  '@mdit/plugin-katex': ^0.25.1
-  '@nuxt/content': 3.16.1
-  '@pinia/nuxt': ^0.11.3
-  '@playwright/test': ^1.55.0
+  '@mdit/plugin-katex': ^1.1.4
+  '@nuxt/content': 3.16.2
+  '@pinia/nuxt': ^1.0.3
+  '@playwright/test': ^1.64.1
   '@types/js-yaml': ^4.0.9
   '@types/jsdom': ^30.0.0
   '@types/turndown': ^5.0.6
-  '@unocss/nuxt': 66.5.10
-  '@vueuse/nuxt': ^14.1.0
-  js-yaml: ^4.1.1
-  jsdom: ^29.1.1
-  katex: ^0.16.35
+  '@unocss/nuxt': 66.11.0
+  '@vueuse/nuxt': ^15.0.0
+  js-yaml: ^5.5.0
+  jsdom: ^30.1.3
+  katex: ^0.19.0
   markdown-it-footnote: ^4.0.0
-  mermaid: ^11.15.0
-  nuxt: 4.5.2
+  mermaid: ^12.2.0
+  nuxt: 4.6.2
   rehype-katex: ^7.0.1
   remark-math: ^6.0.0
   turndown: ^7.2.4
   turndown-plugin-gfm: ^1.0.2
-  vue-tsc: ^3.1.0
-  wrangler: ^4.69.0
+  vue-tsc: ^3.3.13
+  wrangler: ^4.152.0
 
 catalogs:
   build:
-    '@shikijs/markdown-it': ^3.20.0
-    '@shikijs/transformers': ^3.20.0
-    '@shikijs/twoslash': ^3.20.0
-    '@unocss/preset-web-fonts': ^66.5.10
+    '@shikijs/markdown-it': ^4.5.0
+    '@shikijs/transformers': ^4.5.0
+    '@shikijs/twoslash': ^4.5.0
+    '@unocss/preset-web-fonts': ^66.11.0
     gray-matter: ^4.0.3
-    markdown-it: ^14.1.0
-    markdown-it-anchor: ^9.2.0
-    markdown-it-github-alerts: ^1.0.0
+    markdown-it: ^15.0.3
+    markdown-it-anchor: ^10.0.0
+    markdown-it-github-alerts: ^1.0.1
     markdown-it-link-attributes: ^4.0.1
     markdown-it-magic-link: ^0.1.4
-    markdown-it-table-of-contents: ^1.1.0
-    unocss: ^66.5.10
-    unplugin-icons: ^22.5.0
-    vite: ^7.3.0
-    vite-svg-loader: ^5.1.0
+    markdown-it-table-of-contents: ^1.2.0
+    unocss: ^66.11.0
+    unplugin-icons: ^24.0.0
+    vite: ^8.3.5
+    vite-svg-loader: ^5.1.3
   dev:
-    '@antfu/eslint-config': ^6.7.2
-    '@iconify/json': ^2.2.420
-    '@octokit/core': ^7.0.6
+    '@antfu/eslint-config': ^10.0.0
+    '@iconify/json': ^2.2.547
+    '@octokit/core': ^7.0.8
     '@octokit/rest': ^22.0.1
-    ansis: ^4.2.0
+    ansis: ^4.4.0
     blurhash: ^2.0.5
     cross-env: ^10.1.0
-    degit: ^2.8.4
+    degit: ^3.10.1
     diacritics: ^1.3.0
-    eslint: ^9.39.2
-    eslint-plugin-format: ^1.1.0
-    exifreader: ^4.33.1
+    eslint: ^10.13.0
+    eslint-plugin-format: ^2.0.1
+    exifreader: ^4.52.0
     fast-glob: ^3.3.3
-    feed: ^5.1.0
-    fs-extra: ^11.3.3
-    lint-staged: ^16.2.7
+    feed: ^6.0.0
+    fs-extra: ^11.4.1
+    lint-staged: ^17.6.0
     pathe: ^2.0.3
-    pnpm: ^10.26.1
+    pnpm: ^12.15.0
     prompts: ^2.4.2
-    rimraf: ^6.1.2
-    sharp: 0.32.6
-    simple-git: ^3.30.0
-    simple-git-hooks: ^2.13.1
-    tsx: ^4.21.0
-    typescript: ~5.9.3
+    rimraf: ^6.1.3
+    sharp: 0.35.5
+    simple-git: ^4.0.2
+    simple-git-hooks: ^2.14.0
+    tsx: ^4.23.15
+    typescript: ~6.0.3
   frontend:
     '@antfu/utils': ^9.3.0
-    '@unhead/vue': ^2.0.19
-    '@unocss/reset': ^66.5.10
+    '@shikijs/magic-move': ^4.5.0
+    '@unhead/vue': ^3.4.3
+    '@unocss/reset': ^66.11.0
     '@unpic/placeholder': ^0.1.2
-    '@vueuse/core': ^14.1.0
+    '@vue/devtools-api': ^8.2.1
+    '@vueuse/core': ^15.0.0
     d3-hierarchy: ^3.1.2
     d3-shape: ^3.2.0
-    dayjs: ^1.11.19
-    floating-vue: ^5.2.2
+    dayjs: ^1.11.23
+    floating-vue: ^5.4.0
     matter-attractors: ^0.1.6
     matter-js: ^0.20.0
     nprogress: ^0.2.0
-    pinia: ^3.0.4
-    pixi.js: ^8.14.3
-    shiki: ^3.20.0
-    shiki-magic-move: ^1.2.1
+    pinia: ^4.1.0
+    pixi.js: ^8.22.0
+    shiki: ^4.5.0
     simplex-noise: ^4.0.3
-    vue: ^3.5.40
-    vue-router: ^5.2.0
+    vue: ^3.5.44
+    vue-router: ^5.4.0
   types:
     '@types/d3-hierarchy': ^3.1.7
-    '@types/d3-shape': ^3.1.7
+    '@types/d3-shape': ^3.2.0
     '@types/degit': ^2.8.6
     '@types/diacritics': ^1.3.3
     '@types/fs-extra': ^11.0.4
-    '@types/markdown-it': ^14.1.2
+    '@types/markdown-it': ^14.2.0
     '@types/markdown-it-link-attributes': ^3.0.5
-    '@types/node': ^25.0.3
+    '@types/node': ^24.0.0
     '@types/nprogress': ^0.2.3
     '@types/prompts': ^2.4.9
-
-onlyBuiltDependencies:
-  - canvas
-  - esbuild
-  - exifreader
-  - sharp
-  - simple-git-hooks
-  - unrs-resolver

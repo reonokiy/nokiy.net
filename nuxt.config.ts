@@ -22,7 +22,7 @@ export default defineNuxtConfig({
     'markdown-it-github-alerts/styles/github-base.css',
     'katex/dist/katex.min.css',
     '@shikijs/twoslash/style-rich.css',
-    'shiki-magic-move/style.css',
+    '@shikijs/magic-move/style.css',
     '~/styles/main.css',
     '~/styles/prose.css',
     '~/styles/markdown.css',

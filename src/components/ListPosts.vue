@@ -29,6 +29,12 @@ function isSameGroup(a: Post, b?: Post) {
   return (isFuture(a.date) === isFuture(b?.date)) && isSameYear(a.date, b?.date)
 }
 
+function getPostLinkProps(post: Post) {
+  return post.path.includes('://')
+    ? { href: post.path, target: '_blank', rel: 'noopener noreferrer' }
+    : { to: post.path }
+}
+
 function getGroupName(p: Post) {
   if (isFuture(p.date))
     return 'Upcoming'
@@ -44,7 +50,7 @@ function getGroupName(p: Post) {
       </div>
     </template>
 
-    <template v-for="route, idx in posts" :key="route.path">
+    <template v-for="(route, idx) in posts" :key="route.path">
       <div
         v-if="!isSameGroup(route, posts[idx - 1])"
         select-none relative h20 pointer-events-none slide-enter
@@ -64,15 +70,7 @@ function getGroupName(p: Post) {
       >
         <component
           :is="route.path.includes('://') ? 'a' : 'RouterLink'"
-          v-bind="
-            route.path.includes('://') ? {
-              href: route.path,
-              target: '_blank',
-              rel: 'noopener noreferrer',
-            } : {
-              to: route.path,
-            }
-          "
+          v-bind="getPostLinkProps(route)"
           class="item block font-normal mb-6 mt-2 no-underline"
         >
           <li class="no-underline" flex="~ col md:row gap-2 md:items-center">

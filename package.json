@@ -1,9 +1,9 @@
 {
   "type": "module",
   "private": true,
-  "packageManager": "pnpm@10.26.1",
+  "packageManager": "pnpm@12.15.0",
   "engines": {
-    "node": ">=22.13.0"
+    "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "build": "pnpm run static && tsx scripts/content-assets.ts && tsx scripts/rss.ts && nuxt build",
@@ -23,8 +23,10 @@
   "dependencies": {
     "@nuxt/content": "catalog:",
     "@pinia/nuxt": "catalog:",
+    "@shikijs/magic-move": "catalog:frontend",
     "@unhead/vue": "catalog:frontend",
     "@unocss/reset": "catalog:frontend",
+    "@vue/devtools-api": "catalog:frontend",
     "@vueuse/core": "catalog:frontend",
     "@vueuse/nuxt": "catalog:",
     "d3-hierarchy": "catalog:frontend",
@@ -39,7 +41,6 @@
     "pinia": "catalog:frontend",
     "pixi.js": "catalog:frontend",
     "shiki": "catalog:frontend",
-    "shiki-magic-move": "catalog:frontend",
     "simplex-noise": "catalog:frontend",
     "turndown": "catalog:",
     "turndown-plugin-gfm": "catalog:",

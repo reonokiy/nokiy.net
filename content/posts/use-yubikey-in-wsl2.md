@@ -36,13 +36,13 @@ sudo systemctl enable --now pcscd.socket
 
 ```javascript
 // /etc/polkit-1/rules.d/99-pcscd.rules
-polkit.addRule(function(action, subject) {
-    if ((action.id == "org.debian.pcsc-lite.access_pcsc" ||
-         action.id == "org.debian.pcsc-lite.access_card") &&
-        subject.isInGroup("wheel")) {
-        return polkit.Result.YES;
-    }
-});
+polkit.addRule((action, subject) => {
+  if ((action.id === 'org.debian.pcsc-lite.access_pcsc'
+    || action.id === 'org.debian.pcsc-lite.access_card')
+  && subject.isInGroup('wheel')) {
+    return polkit.Result.YES
+  }
+})
 ```
 
 > 如果你的用户不在 `wheel` 组中，将 `"wheel"` 替换为你所在的组。
