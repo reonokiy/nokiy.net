@@ -5,6 +5,8 @@
   "compatibility_flags": [
     "nodejs_compat"
   ],
+  // Wrangler 4.150+ uploads maps by default; photo sources exceed the 60 MiB limit.
+  "upload_source_maps": false,
   "observability": {
     "enabled": true
   }
