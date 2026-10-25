@@ -1,5 +1,4 @@
 import { negotiateContentType } from '../utils/accept'
-import { toMarkdown } from '../utils/markdown'
 
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('render:response', (response, { event }) => {
@@ -18,12 +17,6 @@ export default defineNitroPlugin((nitroApp) => {
       response.statusCode = 406
       response.headers['content-type'] = 'text/plain; charset=utf-8'
       response.body = 'Supported formats: text/html, text/markdown'
-    }
-    else if (format === 'markdown') {
-      const html = String(response.body)
-      const title = html.match(/<title>([\s\S]*?)<\/title>/)?.[1]
-      response.body = toMarkdown(html.match(/<body[^>]*>([\s\S]*?)<\/body>/i)?.[1] || html, title)
-      response.headers['content-type'] = 'text/markdown; charset=utf-8'
     }
     if (event.method === 'HEAD')
       response.body = ''

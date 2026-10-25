@@ -39,19 +39,17 @@ catalog:
   '@pinia/nuxt': ^1.0.3
   '@playwright/test': ^1.64.1
   '@types/js-yaml': ^4.0.9
-  '@types/turndown': ^5.0.6
   '@unocss/nuxt': 66.11.0
   '@vueuse/nuxt': ^15.0.0
   h3: 1.15.11
   js-yaml: ^5.5.0
   katex: ^0.19.0
   markdown-it-footnote: ^4.0.0
+  mdast-util-from-markdown: ^2.0.3
   nuxt: 4.6.2
   pele: ^1.9.0
   rehype-katex: ^7.0.1
   remark-math: ^6.0.0
-  turndown: ^7.2.4
-  turndown-plugin-gfm: ^1.0.2
   vue-tsc: ^3.3.13
   wrangler: ^4.152.0
 

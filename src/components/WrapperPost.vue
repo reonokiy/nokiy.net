@@ -1,4 +1,5 @@
 <script setup lang='ts'>
+import { parentPagePath } from '#shared/navigation'
 import { formatDate } from '~/logics'
 
 const { frontmatter } = defineProps({
@@ -150,7 +151,7 @@ const ArtComponent = computed(() => {
     <br>
     <span font-mono op50>> </span>
     <RouterLink
-      :to="frontmatter.backLink || route.path.split('/').slice(0, -1).join('/') || '/'"
+      :to="parentPagePath(route.path, frontmatter.backLink)"
       class="font-mono op50 hover:op75"
     >
       cd ..

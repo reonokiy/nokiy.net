@@ -79,10 +79,17 @@ curl -H 'Accept: text/markdown' https://nokiy.net/posts/home-network
 HTML is the default. A small Nitro response hook implements standard `Accept`
 quality values, `Vary: Accept`, 406/405 and HEAD behavior. Negotiated pages use
 `Cache-Control: no-store` to prevent shared caches from mixing representations;
-fingerprinted assets retain immutable caching. Markdown comes from the rendered
-page, including post lists, photos and watch items, with navigation removed.
-Code fences, tables, math and Mermaid source are preserved. Unknown pages return
+fingerprinted assets retain immutable caching. Markdown is served directly from
+repository and Outline source, independently of the Vue/HTML renderer. Post lists
+and galleries have dedicated Markdown renderers using the same content catalogs
+as the website. Dates, reading times and interface labels are not inserted into
+the body. Code fences, tables, math and Mermaid source are preserved. Unknown pages return
 404 in either format. JSON discovery documents and feeds bypass negotiation.
+Markdown responses start with YAML frontmatter containing `title`, the canonical
+page `url`, and `links` with `rel`, `label`, and a site-relative `url`. These links
+preserve internal header navigation (`navigation`) and the parent-page link
+(`up`) from shared navigation data. Body links remain in place; Outline document
+and attachment destinations are rewritten using the same rules as HTML.
 
 ## Outline documents
 

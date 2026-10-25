@@ -1,6 +1,12 @@
 <script setup lang="ts">
 const route = useRoute()
-const { data: page } = await useAsyncData(() => `page:${route.path}`, () => queryCollection('pages').path(route.path).first())
+const { data: page } = await useAsyncData(() => `page:${route.path}`, async () => {
+  const source = await queryCollection('pages').path(route.path).first()
+  if (!source)
+    return source
+  const { rawbody: _rawbody, ...page } = source
+  return page
+})
 if (!page.value && import.meta.server)
   setResponseStatus(404)
 const frontmatter = computed(() => page.value || { title: '404 - Page not found', noNav: true })

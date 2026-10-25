@@ -1,9 +1,12 @@
 import { resolve } from 'node:path'
+import matter from 'gray-matter'
 import Icons from 'unplugin-icons/vite'
 import SVG from 'vite-svg-loader'
 import { contentDatabaseId, outlineBaseUrl, outlineCollection, outlineDatabaseId } from './config/deployment'
 import { PhotoMetaPlugin } from './scripts/media-plugins'
 import { MermaidPlugin } from './scripts/mermaid-plugin'
+
+const markdownSources = new Map<string, string>()
 
 export default defineNuxtConfig({
   srcDir: 'src/',
@@ -73,9 +76,17 @@ export default defineNuxtConfig({
     },
     'content:file:beforeParse': function (ctx) {
       if (ctx.file.id.endsWith('.md')) {
+        markdownSources.set(ctx.file.id, matter(ctx.file.body).content)
         ctx.file.body = ctx.file.body
           .replace(/```mermaid[ \t]*\n([\s\S]*?)```/g, (_, code) => `::mermaid-diagram{code="${encodeURIComponent(code.trim())}"}\n::`)
           .replace(/\[\[toc\]\]/g, '::table-of-contents\n::')
+      }
+    },
+    'content:file:afterParse': function (ctx) {
+      const source = markdownSources.get(ctx.file.id)
+      if (source !== undefined) {
+        ctx.content.rawbody = source
+        markdownSources.delete(ctx.file.id)
       }
     },
   },
@@ -89,8 +100,10 @@ export default defineNuxtConfig({
   nitro: {
     preset: 'cloudflare_module',
     devStorage: { outline: { driver: 'fs', base: './.data/outline' } },
-    serverAssets: [{ baseName: 'repository-feed', dir: resolve('temp/feed') }],
-    alias: { turndown: resolve('node_modules/turndown/lib/turndown.cjs.js') },
+    serverAssets: [
+      { baseName: 'repository-feed', dir: resolve('temp/feed') },
+      { baseName: 'markdown', dir: resolve('temp/markdown') },
+    ],
     cloudflare: {
       deployConfig: true,
       wrangler: {

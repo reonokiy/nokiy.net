@@ -1,51 +1,53 @@
-import TurndownService from 'turndown'
-import { gfm } from 'turndown-plugin-gfm'
+import type { DocumentSummary } from './outline/core'
+import { parentPagePath, siteNavigation } from '../../shared/navigation'
 
-/** Convert the rendered page, including Vue lists and galleries, to Markdown. */
-export function toMarkdown(html: string, title?: string): string {
-  const converter = new TurndownService({
-    headingStyle: 'atx',
-    codeBlockStyle: 'fenced',
-    bulletListMarker: '-',
-  })
-  converter.use(gfm)
-  converter.addRule('posterWall', {
-    filter: node => node.classList.contains('poster-wall-enter'),
-    replacement: (_, node) => {
-      const posters = new Map(Array.from(node.querySelectorAll('img'), image => [image.getAttribute('src'), image.getAttribute('alt')]))
-      return `\n\n${Array.from(posters, ([src, name]) => `- ![${name ?? ''}](${src})`).join('\n')}\n\n`
-    },
-  })
-  converter.addRule('omitInterface', {
-    filter: node => node.hasAttribute('data-markdown-ignore')
-      || ['SCRIPT', 'STYLE', 'SVG', 'BUTTON'].includes(node.nodeName)
-      || node.classList.contains('table-of-contents')
-      || node.classList.contains('header-anchor'),
-    replacement: () => '',
-  })
-  converter.addRule('mermaid', {
-    filter: node => node.hasAttribute('data-mermaid'),
-    replacement: (_, node) => `\n\n\`\`\`mermaid\n${decodeURIComponent((node as HTMLElement).getAttribute('data-mermaid')!)}\n\`\`\`\n\n`,
-  })
-  converter.addRule('math', {
-    filter: node => node.classList.contains('katex-display') || node.classList.contains('katex'),
-    replacement: (_, node) => {
-      const element = node as HTMLElement
-      const source = element.querySelector('annotation[encoding="application/x-tex"]')?.textContent ?? ''
-      return element.classList.contains('katex-display') ? `\n\n$$\n${source}\n$$\n\n` : `$${source}$`
-    },
-  })
-  converter.addRule('highlightedCode', {
-    filter: node => node.nodeName === 'PRE' && !!node.querySelector('code'),
-    replacement: (_, node) => {
-      const element = node as HTMLElement
-      const code = element.querySelector('code')!
-      const language = element.getAttribute('data-language') ?? code.className.match(/language-(\S+)/)?.[1] ?? ''
-      const source = code.textContent ?? ''
-      const fence = '`'.repeat(Math.max(3, ...Array.from(source.matchAll(/`+/g), match => match[0].length + 1)))
-      return `\n\n${fence}${language}\n${source.replace(/\n$/, '')}\n${fence}\n\n`
-    },
-  })
-  const markdown = converter.turndown(html).trim()
-  return `${title && !/^# /m.test(markdown) ? `# ${title}\n\n` : ''}${markdown}\n`
+export interface MarkdownPage {
+  path: string
+  title: string
+  body: string
+  backLink?: string
+  noNav?: boolean
+}
+
+export function markdownPage(page: MarkdownPage): string {
+  const links = Object.values(siteNavigation).map(link => ({ rel: 'navigation', ...link }))
+  if (page.path !== '/' && !page.noNav)
+    links.push({ rel: 'up', label: 'Parent page', url: parentPagePath(page.path, page.backLink) })
+  // JSON-quoted strings are YAML scalars and safely preserve punctuation and newlines.
+  const frontmatter = [
+    '---',
+    `title: ${JSON.stringify(page.title)}`,
+    `url: ${JSON.stringify(new URL(page.path, 'https://nokiy.net').href)}`,
+    'links:',
+    ...links.flatMap(link => [
+      `  - rel: ${JSON.stringify(link.rel)}`,
+      `    label: ${JSON.stringify(link.label)}`,
+      `    url: ${JSON.stringify(link.url)}`,
+    ]),
+    '---',
+  ].join('\n')
+  const body = page.body.trim()
+  const heading = body.startsWith('# ') ? '' : `# ${page.title}\n\n`
+  return `${frontmatter}\n\n${heading}${body}\n`
+}
+
+export function markdownPostList(documents: DocumentSummary[]): string {
+  return documents
+    .filter(post => post.date && (post.type || 'blog').split('+').includes('blog'))
+    .sort((a, b) => +new Date(b.date!) - +new Date(a.date!))
+    .map(post => `- [${markdownLabel(post.title)}](${post.redirect || post.path})`)
+    .join('\n')
+}
+
+export interface MarkdownPhoto {
+  url: string
+  text?: string
+}
+
+export function markdownPhotoGallery(photos: MarkdownPhoto[]): string {
+  return photos.map(photo => `![${markdownLabel(photo.text || '')}](${photo.url})`).join('\n\n')
+}
+
+function markdownLabel(value: string): string {
+  return value.replace(/\s+/g, ' ').replace(/[\\[\]]/g, '\\$&')
 }

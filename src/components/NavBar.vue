@@ -4,6 +4,7 @@ import IconArrowUp from '~icons/ri/arrow-up-line'
 import IconArticle from '~icons/ri/article-line'
 import IconCamera from '~icons/ri/camera-3-line'
 import IconGithub from '~icons/uil/github-alt'
+import { siteNavigation } from '#shared/navigation'
 
 function toTop() {
   window.scrollTo({
@@ -19,8 +20,8 @@ const { y: scroll } = useWindowScroll()
   <header data-markdown-ignore class="header z-40 relative">
     <RouterLink
       class="brand-link w-11 h-11 flex items-center justify-center absolute xl:fixed m-5 select-none"
-      to="/"
-      aria-label="Nokiy home"
+      :to="siteNavigation.home.url"
+      :aria-label="siteNavigation.home.label"
     >
       <Logo />
     </RouterLink>
@@ -36,10 +37,10 @@ const { y: scroll } = useWindowScroll()
     <nav class="nav">
       <div class="spacer" />
       <div class="right" print:op0>
-        <RouterLink to="/posts" title="Blog">
+        <RouterLink :to="siteNavigation.blog.url" :title="siteNavigation.blog.label">
           <IconArticle class="nav-icon" aria-hidden="true" />
         </RouterLink>
-        <RouterLink to="/photos" title="Photos">
+        <RouterLink :to="siteNavigation.photos.url" :title="siteNavigation.photos.label">
           <IconCamera class="nav-icon" aria-hidden="true" />
         </RouterLink>
         <!-- <RouterLink to="/chat" title="Let's Chat">
@@ -48,7 +49,7 @@ const { y: scroll } = useWindowScroll()
         <a href="https://github.com/reonokiy" target="_blank" title="GitHub" class="lt-md:hidden">
           <IconGithub class="nav-icon" aria-hidden="true" />
         </a>
-        <a href="/feed.xml" target="_blank" title="RSS" class="lt-md:hidden">
+        <a :href="siteNavigation.feed.url" target="_blank" :title="siteNavigation.feed.label" class="lt-md:hidden">
           <IconRss class="nav-icon rss-icon" aria-hidden="true" />
         </a>
         <ToggleTheme />

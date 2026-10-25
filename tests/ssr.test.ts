@@ -38,13 +38,28 @@ test('Markdown, HEAD, negotiation, redirects, 404s and static assets work in Wor
     assert.equal(response.status, 200, path)
     assert.match(response.headers.get('content-type')!, /text\/markdown/)
     assert.equal(response.headers.get('vary'), 'Accept')
-    assert.match(markdown, /^# /, path)
+    const { data, content } = matter(markdown)
+    assert.equal(data.url, `https://nokiy.net${path}`)
+    assert.ok(data.links.some((link: { rel: string, url: string }) => link.rel === 'navigation' && link.url === '/posts'), path)
+    if (path !== '/')
+      assert.ok(data.links.some((link: { rel: string, url: string }) => link.rel === 'up'), path)
+    assert.match(content.trimStart(), /^# /, path)
     assert.doesNotMatch(markdown, /<!doctype|<script|<nav|data-markdown-ignore/i, path)
-    if (path === '/posts/home-network')
+    assert.doesNotMatch(content, /May 20|6min|cd \.\./, path)
+    if (path === '/posts/home-network') {
       assert.match(markdown, /```mermaid\n/)
+      const source = matter(await readFile('content/posts/home-network.md', 'utf8'))
+      assert.equal(content.trim(), `# ${source.data.title}\n\n${source.content.trim()}`)
+    }
 
-    if (path === '/photos')
+    if (path === '/photos') {
       assert.equal((markdown.match(/!\[/g) || []).length, 8)
+      const image = content.match(/!\[[^\]]*\]\(([^)]+)\)/)?.[1]
+      assert.ok(image)
+      const photo = await fetch(new URL(image, base), { method: 'HEAD' })
+      assert.equal(photo.status, 200)
+      assert.match(photo.headers.get('content-type')!, /image\/jpeg/)
+    }
   }
 
   for (const accept of ['text/html', 'text/markdown']) {

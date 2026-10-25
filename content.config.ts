@@ -6,6 +6,8 @@ export default defineContentConfig({
       type: 'page',
       source: { include: '**/*.md', exclude: ['[[]...404].md'] },
       schema: z.object({
+        rawbody: z.string(),
+        backLink: z.string().optional(),
         display: z.string().optional(),
         date: z.string().optional(),
         lang: z.string().default('zh'),

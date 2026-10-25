@@ -3,14 +3,14 @@ import { katex } from '@mdit/plugin-katex'
 import MarkdownIt from 'markdown-it'
 import { renderMermaidSvg } from '../../../src/logics/mermaid'
 import { highlightOutlineCode } from './highlight'
+import { outlineLinkRewriter } from './links'
 
 export async function renderOutline(document: OutlineDocument, documents: OutlineDocument[], baseUrl: string) {
   const markdown = new MarkdownIt({ html: false, linkify: true }).use(katex, { trust: false, throwOnError: false })
-  const attachments = new Set<string>()
+  const { rewrite, attachments } = outlineLinkRewriter(document, documents, baseUrl)
   const toc: { id: string, text: string, depth: number }[] = []
   const headings = new Map<string, number>()
   const tokens = markdown.parse(document.text || '', {})
-  const byPath = new Map(documents.map(item => [new URL(item.url, baseUrl).pathname, item]))
   const fences = new Map<(typeof tokens)[number], string>()
   for (const token of tokens) {
     if (token.type !== 'fence')
@@ -36,32 +36,6 @@ export async function renderOutline(document: OutlineDocument, documents: Outlin
   }
   markdown.renderer.rules.heading_close = (items, index, options, _env, renderer) =>
     `${items[index].tag === 'h1' ? '' : '</a>'}${renderer.renderToken(items, index, options)}`
-
-  function rewrite(value: string): string {
-    if (value.startsWith('#'))
-      return value
-    let url: URL
-    try {
-      url = new URL(value, baseUrl)
-    }
-    catch {
-      return value
-    }
-    if (url.origin !== baseUrl)
-      return value
-    const target = byPath.get(url.pathname)
-    if (target)
-      return `/posts/${target.id}${url.hash}`
-    if (url.pathname === '/api/attachments.redirect') {
-      const id = url.searchParams.get('id') || ''
-      if (/^[a-f\d-]{36}$/i.test(id)) {
-        attachments.add(id)
-        return `/api/documents/${document.id}/attachments/${id}`
-      }
-    }
-    // Relative Outline links must not accidentally point at the website's root.
-    return url.href
-  }
 
   function visit(items: typeof tokens) {
     for (let index = 0; index < items.length; index++) {

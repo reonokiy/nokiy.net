@@ -8,12 +8,6 @@ declare module '*.vue' {
   export default component
 }
 
-declare module 'turndown-plugin-gfm' {
-  import type TurndownService from 'turndown'
-
-  export const gfm: TurndownService.Plugin
-}
-
 declare module 'virtual:mermaid-diagrams' {
   const diagrams: Record<string, string>
   export default diagrams

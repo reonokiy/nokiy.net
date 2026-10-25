@@ -225,9 +225,6 @@ catalogs:
     '@types/js-yaml':
       specifier: ^4.0.9
       version: 4.0.9
-    '@types/turndown':
-      specifier: ^5.0.6
-      version: 5.0.6
     '@unocss/nuxt':
       specifier: 66.11.0
       version: 66.11.0
@@ -246,6 +243,9 @@ catalogs:
     markdown-it-footnote:
       specifier: ^4.0.0
       version: 4.0.0
+    mdast-util-from-markdown:
+      specifier: ^2.0.3
+      version: 2.0.3
     nuxt:
       specifier: 4.6.2
       version: 4.6.2
@@ -258,12 +258,6 @@ catalogs:
     remark-math:
       specifier: ^6.0.0
       version: 6.0.0
-    turndown:
-      specifier: ^7.2.4
-      version: 7.2.4
-    turndown-plugin-gfm:
-      specifier: ^1.0.2
-      version: 1.0.2
     vue-tsc:
       specifier: ^3.3.13
       version: 3.3.13
@@ -503,6 +497,9 @@ importers:
       matter-js:
         specifier: catalog:frontend
         version: 0.20.0
+      mdast-util-from-markdown:
+        specifier: 'catalog:'
+        version: 2.0.3(supports-color@10.2.2)
       nprogress:
         specifier: catalog:frontend
         version: 0.2.0
@@ -524,12 +521,6 @@ importers:
       simplex-noise:
         specifier: catalog:frontend
         version: 4.0.3
-      turndown:
-        specifier: 'catalog:'
-        version: 7.2.4
-      turndown-plugin-gfm:
-        specifier: 'catalog:'
-        version: 1.0.2
       vue:
         specifier: catalog:frontend
         version: 3.5.44(typescript@6.0.3)
@@ -597,9 +588,6 @@ importers:
       '@types/prompts':
         specifier: catalog:types
         version: 2.4.9
-      '@types/turndown':
-        specifier: 'catalog:'
-        version: 5.0.6
       '@unocss/nuxt':
         specifier: 'catalog:'
         version: 66.11.0(@nuxt/schema@4.6.2)(@oxc-project/types@0.155.0)(cac@7.1.0)(confbox@0.3.1)(dotenv@17.4.2)(esbuild@0.28.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.3)(mlly@1.8.2)(oxc-parser@0.139.0)(rolldown@1.2.15)(rollup@4.63.4)(srvx@1.0.6)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))(webpack@5.111.1(cssnano@9.9.0(postcss@8.5.31))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.31)(sharp@0.35.5(@types/node@24.19.2))(svgo@3.3.5))
@@ -1582,9 +1570,6 @@ packages:
     peerDependenciesMeta:
       markdown-it:
         optional: true
-
-  '@mixmark-io/domino@2.2.0':
-    resolution: {integrity: sha512-Y28PR25bHXUg88kCV7nivXrP2Nj2RueZ3/l/jdx6J9f8J4nsEGcgX0Qe6lt7Pa+J79+kPiJU3LguR6O/6zrLOw==}
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     resolution: {integrity: sha512-oTXEIha4SsuXdTA4Iyskj0kpdx2yVXdhd75c2v3xGrHFfVMsbhTPZU/nMPL4sWKo4pBHm3aucLaqGlF696dTyQ==}
@@ -2835,9 +2820,6 @@ packages:
 
   '@types/resolve@1.20.2':
     resolution: {integrity: sha512-60BCwRFOZCQhDncwQdxxeOEEkbc5dIMccYLwbxsS4TUNeVECQ/pBJ0j09mrHOl/JJvpRPGwO9SvE4nR2Nb/a4Q==}
-
-  '@types/turndown@5.0.6':
-    resolution: {integrity: sha512-ru00MoyeeouE5BX4gRL+6m/BsDfbRayOskWqUvh7CLGW+UXxHQItqALa38kKnOiZPqJrtzJUgAC2+F0rL1S4Pg==}
 
   '@types/unist@2.0.11':
     resolution: {integrity: sha512-CmBKiL6NNo/OqgmMn95Fk9Whlp2mtvIv+KNpQKN2F4SjvrEesubTRWGYSg+BnWZOnlCaSTU1sMpsBOzgbYhnsA==}
@@ -6445,13 +6427,6 @@ packages:
     engines: {node: '>=18.0.0'}
     hasBin: true
 
-  turndown-plugin-gfm@1.0.2:
-    resolution: {integrity: sha512-vwz9tfvF7XN/jE0dGoBei3FXWuvll78ohzCZQuOb+ZjWrs3a0XhQVomJEb2Qh4VHTPNRO4GPZh0V7VRbiWwkRg==}
-
-  turndown@7.2.4:
-    resolution: {integrity: sha512-I8yFsfRzmzK0WV1pNNOA4A7y4RDfFxPRxb3t+e3ui14qSGOxGtiSP6GjeX+Y6CHb7HYaFj7ECUD7VE5kQMZWGQ==}
-    engines: {node: '>=18', npm: '>=9'}
-
   twoslash-protocol@0.3.9:
     resolution: {integrity: sha512-9/iwp+CXOnjFMPQuPL5PkuRbZnDoNpBvtJCLs9t8kDYkL3YHujbvnHfZA1i5fApDftVEdBw+T/4F+dH5kIzpYQ==}
 
@@ -7978,8 +7953,6 @@ snapshots:
     optionalDependencies:
       markdown-it: 15.0.3
 
-  '@mixmark-io/domino@2.2.0': {}
-
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true
 
@@ -9348,8 +9321,6 @@ snapshots:
       kleur: 3.0.3
 
   '@types/resolve@1.20.2': {}
-
-  '@types/turndown@5.0.6': {}
 
   '@types/unist@2.0.11': {}
 
@@ -13931,12 +13902,6 @@ snapshots:
       esbuild: 0.28.2
     optionalDependencies:
       fsevents: 2.3.3
-
-  turndown-plugin-gfm@1.0.2: {}
-
-  turndown@7.2.4:
-    dependencies:
-      '@mixmark-io/domino': 2.2.0
 
   twoslash-protocol@0.3.9: {}
 
