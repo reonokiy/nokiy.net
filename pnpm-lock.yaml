@@ -234,6 +234,9 @@ catalogs:
     '@vueuse/nuxt':
       specifier: ^15.0.0
       version: 15.0.0
+    h3:
+      specifier: 1.15.11
+      version: 1.15.11
     js-yaml:
       specifier: ^5.5.0
       version: 5.5.0
@@ -446,6 +449,9 @@ importers:
 
   .:
     dependencies:
+      '@mdit/plugin-katex':
+        specifier: 'catalog:'
+        version: 1.1.4(markdown-it@15.0.3)
       '@nuxt/content':
         specifier: 'catalog:'
         version: 3.16.2(@nuxt/schema@4.6.2)(@oxc-project/types@0.155.0)(confbox@0.3.1)(dotenv@17.4.2)(esbuild@0.28.2)(giget@3.3.1)(magic-string@1.4.3)(magicast@0.5.5)(mlly@1.8.2)(oxc-parser@0.139.0)(rolldown@1.2.15)(rollup@4.63.4)(supports-color@10.2.2)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))(webpack@5.111.1(cssnano@9.9.0(postcss@8.5.31))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.31)(sharp@0.35.5(@types/node@24.19.2))(svgo@3.3.5))
@@ -479,9 +485,18 @@ importers:
       dayjs:
         specifier: catalog:frontend
         version: 1.11.23
+      feed:
+        specifier: catalog:dev
+        version: 6.0.0
       floating-vue:
         specifier: catalog:frontend
         version: 5.4.0(@nuxt/kit@4.6.2(@nuxt/schema@4.6.2)(confbox@0.3.1)(dotenv@17.4.2)(esbuild@0.28.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.3)(mlly@1.8.2)(oxc-parser@0.139.0)(rolldown@1.2.15)(rollup@4.63.4)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))(webpack@5.111.1(cssnano@9.9.0(postcss@8.5.31))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.31)(sharp@0.35.5(@types/node@24.19.2))(svgo@3.3.5)))(vue@3.5.44(typescript@6.0.3))
+      h3:
+        specifier: 'catalog:'
+        version: 1.15.11
+      markdown-it:
+        specifier: catalog:build
+        version: 15.0.3
       matter-attractors:
         specifier: catalog:frontend
         version: 0.1.6
@@ -531,9 +546,6 @@ importers:
       '@iconify/json':
         specifier: catalog:dev
         version: 2.2.547
-      '@mdit/plugin-katex':
-        specifier: 'catalog:'
-        version: 1.1.4(markdown-it@15.0.3)
       '@octokit/core':
         specifier: catalog:dev
         version: 7.0.8
@@ -624,9 +636,6 @@ importers:
       fast-glob:
         specifier: catalog:dev
         version: 3.3.3
-      feed:
-        specifier: catalog:dev
-        version: 6.0.0
       fs-extra:
         specifier: catalog:dev
         version: 11.4.1
@@ -642,9 +651,6 @@ importers:
       lint-staged:
         specifier: catalog:dev
         version: 17.6.0
-      markdown-it:
-        specifier: catalog:build
-        version: 15.0.3
       markdown-it-anchor:
         specifier: catalog:build
         version: 10.0.0(@types/markdown-it@14.2.0)(markdown-it@15.0.3)

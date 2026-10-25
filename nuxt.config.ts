@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import Icons from 'unplugin-icons/vite'
 import SVG from 'vite-svg-loader'
-import { contentDatabaseId } from './config/deployment'
+import { contentDatabaseId, outlineBaseUrl, outlineCollection, outlineDatabaseId } from './config/deployment'
 import { PhotoMetaPlugin } from './scripts/media-plugins'
 import { MermaidPlugin } from './scripts/mermaid-plugin'
 
@@ -10,6 +10,14 @@ export default defineNuxtConfig({
   serverDir: 'server/',
   compatibilityDate: '2026-03-05',
   ssr: true,
+  runtimeConfig: {
+    outline: {
+      baseUrl: outlineBaseUrl,
+      collection: outlineCollection,
+      apiKey: '',
+      webhookSecret: '',
+    },
+  },
   typescript: { tsConfig: { compilerOptions: { noUncheckedIndexedAccess: false }, exclude: ['../src/components/ListDemos.vue'] } },
   devtools: { enabled: false },
   modules: ['@nuxt/content', '@unocss/nuxt', '@pinia/nuxt', '@vueuse/nuxt'],
@@ -80,13 +88,28 @@ export default defineNuxtConfig({
   },
   nitro: {
     preset: 'cloudflare_module',
+    devStorage: { outline: { driver: 'fs', base: './.data/outline' } },
+    serverAssets: [{ baseName: 'repository-feed', dir: resolve('temp/feed') }],
     alias: { turndown: resolve('node_modules/turndown/lib/turndown.cjs.js') },
     cloudflare: {
       deployConfig: true,
       wrangler: {
         name: 'nokiy-net',
         observability: { enabled: true },
-        d1_databases: [{ binding: 'DB', database_name: 'nokiy-net-content', database_id: contentDatabaseId }],
+        vars: {
+          NUXT_OUTLINE_BASE_URL: outlineBaseUrl,
+          NUXT_OUTLINE_COLLECTION: outlineCollection,
+        },
+        d1_databases: [
+          { binding: 'DB', database_name: 'nokiy-net-content', database_id: contentDatabaseId },
+          ...outlineDatabaseId
+            ? [{
+                binding: 'OUTLINE_DB',
+                database_name: 'nokiy-net-outline',
+                database_id: outlineDatabaseId,
+              }]
+            : [],
+        ],
       },
     },
   },

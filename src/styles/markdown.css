@@ -1,6 +1,6 @@
 .dark .shiki,
 .dark .shiki span {
-  color: var(--s-dark, inherit);
+  color: var(--shiki-dark, var(--s-dark, inherit));
   --twoslash-popup-bg: #191919;
   --twoslash-border-color: #8884;
 }
@@ -14,7 +14,7 @@ html:not(.dark) .shiki {
 
 html:not(.dark) .shiki,
 html:not(.dark) .shiki span {
-  color: var(--s-light, inherit);
+  color: var(--shiki-default, var(--s-light, inherit));
   --twoslash-popup-bg: #fafafa;
 }
 

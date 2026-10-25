@@ -18,11 +18,11 @@ useSeoMeta({
 
 <template>
   <WrapperPost :frontmatter="frontmatter">
-    <div :class="fullWidth ? '' : 'prose m-auto slide-enter-content'">
+    <PostBody :full-width="fullWidth">
       <ContentRenderer v-if="page" :value="page" />
       <p v-else>
         404 — Page not found.
       </p>
-    </div>
+    </PostBody>
   </WrapperPost>
 </template>

@@ -10,9 +10,9 @@ const props = defineProps<{
 
 const { englishOnly } = usePreferences()
 
-const { data: articles } = await useAsyncData('post-list', () => queryCollection('pages').all())
-const routes = computed(() => (articles.value ?? [])
-  .filter(i => i.path.startsWith('/posts/') && i.date && !i.draft)
+const { data: catalog, refresh } = await useFetch('/api/documents')
+const routes = computed(() => (catalog.value?.documents ?? [])
+  .filter(i => i.date)
   .filter(i => (i.type || 'blog').split('+').includes(props.type || 'blog'))
   .map(i => ({ ...i, path: i.redirect || i.path })) as Post[])
 
@@ -21,6 +21,11 @@ const posts = computed(() =>
     .sort((a, b) => +new Date(b.date) - +new Date(a.date))
     .filter(i => !englishOnly.value || !i.lang || i.lang === 'en'),
 )
+
+useIntervalFn(() => {
+  if (document.visibilityState === 'visible')
+    refresh()
+}, 30_000)
 
 const getYear = (a: Date | string | number) => new Date(a).getUTCFullYear()
 const isFuture = (a?: Date | string | number) => a && new Date(a) > new Date()
@@ -43,6 +48,9 @@ function getGroupName(p: Post) {
 </script>
 
 <template>
+  <p v-if="catalog?.outline === 'unavailable'" class="op50 text-sm" role="status">
+    部分文章暂时无法加载，请稍后重试。
+  </p>
   <ul>
     <template v-if="!posts.length">
       <div py2 op50>

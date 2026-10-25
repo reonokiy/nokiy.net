@@ -4,7 +4,8 @@
 
 Nuxt 4 owns routing, full-site SSR, head metadata and browser hydration. Nitro
 runs on Cloudflare Workers; Nuxt Content 3 queries a D1 content index. Markdown
-in `content/` remains the source of truth. Existing Vue components, UnoCSS styles,
+in `content/` remains the source of truth for repository pages; the configured
+Outline Collection supplies runtime documents. Existing Vue components, UnoCSS styles,
 URLs, photos and watch data are retained. There is no SPA fallback or page SSG.
 
 Node 24 and pnpm 12.15.0 are used for builds. Node native SQLite is used only for
@@ -37,15 +38,21 @@ The production `nokiy-net-content` D1 database is declared in
 The committed ID is a public resource identifier; no credential is committed.
 
 Authenticate Wrangler interactively with an account authorized to manage this
-Worker and D1, then run `pnpm run deploy`. The command validates the binding,
-builds and deploys `.output/server/wrangler.json`. Keep the Worker name
+Worker and D1, configure the separate Outline database and production API key
+using `docs/outline-integration.md`, then run `pnpm run deploy`. The command validates both bindings,
+builds, prepares the Outline D1 schema and deploys `.output/server/wrangler.json`. Keep the Worker name
 `nokiy-net` and its existing custom domain. Workers Builds can continue using
-`pnpm build` followed by `wrangler deploy`: Nitro generates Wrangler's deployment
-redirect so it picks up the built Worker and D1 binding automatically.
+`pnpm run deploy:check && pnpm build` as the build command, followed by
+`pnpm run outline:db && pnpm exec wrangler deploy --config .output/server/wrangler.json` as the deployment command.
+The production Outline D1 ID is declared alongside the content database in
+`config/deployment.ts`; `NUXT_OUTLINE_D1_ID` optionally overrides it for another environment.
 
 `NUXT_CONTENT_D1_ID` optionally overrides the declared database for another
 environment. `NUXT_CONTENT_LOCAL_PREVIEW=1` selects a local-only dummy ID for CI;
-`pnpm run deploy` rejects that ID. Wrangler preview always emulates D1 locally.
+it also selects a separate local-only Outline D1 ID. `pnpm run deploy` rejects
+these IDs and rejects reusing the content database for Outline. `pnpm run deploy:check`
+loads `.env` and validates production database IDs without publishing anything.
+Wrangler preview always emulates D1 locally.
 Do not deploy a CI preview artifact by calling Wrangler directly. Nuxt Content
 manages its derived content index from the build's SQL dump; D1 contains article
 content, not accounts or application secrets.
@@ -53,8 +60,9 @@ content, not accounts or application secrets.
 After deployment, verify HTML, Markdown, assets, feeds, Matrix discovery and
 browser hydration against the real domain before declaring the rollout complete.
 
-RSS and sitemap files are generated into `public/` before Nuxt builds and are
-ignored by Git. Matrix discovery headers are owned by Nuxt `routeRules` and
+Repository feed content is bundled during builds. Blog RSS, Atom, JSON feeds
+and the sitemap combine both sources at request time.
+Matrix discovery headers are owned by Nuxt `routeRules` and
 exported by Nitro to Workers assets headers; do not add overlapping `_headers`
 rules, which would duplicate `Access-Control-Allow-Origin` and break CORS.
 
@@ -75,6 +83,16 @@ fingerprinted assets retain immutable caching. Markdown comes from the rendered
 page, including post lists, photos and watch items, with navigation removed.
 Code fences, tables, math and Mermaid source are preserved. Unknown pages return
 404 in either format. JSON discovery documents and feeds bypass negotiation.
+
+## Outline documents
+
+`/posts` combines repository articles with a configured Outline Collection in
+one Blog timeline. Outline articles use `/posts/<UUID>`.
+Outline uses a server-side API key from a dedicated read-only account, a 24-hour
+content cache, and signed webhook invalidation; content edits require no rebuild.
+Repository articles keep their existing build and publishing flow. See the
+[integration guide](docs/outline-integration.md) and `.env.example` for local
+configuration, the separate production D1 binding, and supported content formats.
 
 Code is [MIT](./LICENSE); words and images are
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
