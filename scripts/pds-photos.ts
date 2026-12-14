@@ -98,7 +98,11 @@ async function main() {
       : exifTakenAt
     const caption = flags.caption ?? sidecar.text
     const tags = flags.tags.length ? flags.tags : (sidecar.tags ?? [])
-    const rawSlug = flags.slug ?? sidecar.slug
+    const rawSlug = flags.slug
+      ?? sidecar.slug
+      ?? (flags.command === 'migrate'
+        ? name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+        : undefined)
     let slug: string | undefined
     if (rawSlug?.trim()) {
       const normalized = normalizePhotoSlug(rawSlug)
@@ -108,7 +112,7 @@ async function main() {
     }
 
     if (flags.dryRun) {
-      console.log(`[dry-run] ${name}: ${display.width}x${display.height} (${display.bytes.byteLength} B display webp, ${archiveJxl.byteLength} B archival jxl, ${buf.byteLength} B source), EXIF=${JSON.stringify(exif)}`)
+      console.log(`[dry-run] ${name} (slug=${slug ?? '-'}): ${display.width}x${display.height} (${display.bytes.byteLength} B display webp, ${archiveJxl.byteLength} B archival jxl, ${buf.byteLength} B source), EXIF=${JSON.stringify(exif)}${sidecar.location ? `, location=${sidecar.location}` : ''}`)
       continue
     }
 
@@ -142,7 +146,7 @@ async function main() {
     const capture = buildPhotoCapture({
       takenAt,
       exif,
-      location: flags.location,
+      location: flags.location ?? sidecar.location,
     })
 
     const photoRecord = photoRecordCodec.parseCurrent({

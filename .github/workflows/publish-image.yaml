@@ -99,3 +99,27 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Mint talos dispatch token
+        if: vars.IMAGE_UPDATER_APP_ID != ''
+        id: talos-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.IMAGE_UPDATER_APP_ID }}
+          private-key: ${{ secrets.IMAGE_UPDATER_APP_PRIVATE_KEY }}
+          owner: reonokiy
+          repositories: talos
+          permission-contents: write
+
+      - name: Notify reonokiy/talos of new image
+        if: steps.talos-token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.talos-token.outputs.token }}
+          IMAGE_TAG: sha-${{ github.sha }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          gh api repos/reonokiy/talos/dispatches \
+            -f event_type=image-update \
+            -f 'client_payload[target]=nokiy-net' \
+            -f "client_payload[tag]=${IMAGE_TAG}" \
+            -f "client_payload[digest]=${IMAGE_DIGEST}"
