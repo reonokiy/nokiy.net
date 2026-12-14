@@ -40,6 +40,12 @@ function normalizeOrigin(raw: string): string {
   return new URL(raw).origin
 }
 
+function outlineForwardedHeaders(apiUrl: string): Record<string, string> {
+  // In-cluster Outline services with FORCE_HTTPS=true reject plain-HTTP POST
+  // RPCs with HTTP 405 unless the reverse-proxy proto header is present.
+  return apiUrl.startsWith('http://') ? { 'X-Forwarded-Proto': 'https' } : {}
+}
+
 async function outlineRpc<T>(
   apiUrl: string,
   apiKey: string,
@@ -54,6 +60,7 @@ async function outlineRpc<T>(
       'Content-Type': 'application/json',
       'Accept': 'application/json',
       'X-API-Version': '2',
+      ...outlineForwardedHeaders(apiUrl),
     },
     body: JSON.stringify(body),
     redirect: 'manual',
@@ -274,6 +281,7 @@ async function downloadOutlineAttachment(
     headers: {
       'Authorization': `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
+      ...outlineForwardedHeaders(apiUrl),
     },
     body: JSON.stringify({ id: attachmentId }),
     redirect: 'manual',
