@@ -10,16 +10,14 @@ import IconAlert from '~icons/ri/error-warning-line'
 import IconImage from '~icons/ri/image-line'
 import IconLoader from '~icons/ri/loader-4-line'
 import IconMapPin from '~icons/ri/map-pin-line'
-import { normalizeSlug } from '#shared/atproto'
 import { formatDate } from '~/logics'
-import { getPayloadCachedData } from '~/logics/cache'
+import { getPayloadCachedData, prefetchNoteDetail } from '~/logics/cache'
 import { getTimelineItemYear, isSameTimelineYear, shouldShowTimelineKindIcon } from '~/logics/timeline'
-import { useViewTransitionTarget } from '~/logics/view-transition'
 
 type FilterTab = 'all' | TimelineKind
 
 const route = useRoute()
-const { heroStyle } = useViewTransitionTarget()
+const nuxtApp = useNuxtApp()
 
 const activeKind = computed<FilterTab>(() => {
   const raw = typeof route.query.type === 'string' ? route.query.type.trim() : 'all'
@@ -120,13 +118,6 @@ function noteMediaHint(note: NoteItem): { kind: 'image' | 'attachment', label: s
     return { kind: 'attachment', label: videos === 1 ? '1 video' : `${videos} videos` }
   return { kind: 'attachment', label: note.media.length === 1 ? '1 attachment' : `${note.media.length} attachments` }
 }
-
-function postTitleStyle(path: string) {
-  if (!path.startsWith('/posts/'))
-    return undefined
-  const slug = normalizeSlug(path.slice('/posts/'.length))
-  return slug ? heroStyle(`post:${slug}`, 'vt-title') : undefined
-}
 </script>
 
 <template>
@@ -172,7 +163,8 @@ function postTitleStyle(path: string) {
             v-if="item.kind === 'note'"
             :to="item.note.path"
             class="item block font-normal mb-6 mt-2 no-underline"
-            :style="heroStyle(`note:${item.note.rkey}`, 'vt-note')"
+            @pointerenter="prefetchNoteDetail(item.note.rkey, nuxtApp)"
+            @focus="prefetchNoteDetail(item.note.rkey, nuxtApp)"
           >
             <div class="pl-7 md:pl-0" flex="~ col md:row gap-2 md:items-center">
               <div class="title relative text-lg leading-1.2em min-w-0" flex="~ gap-2 items-center">
@@ -239,7 +231,7 @@ function postTitleStyle(path: string) {
                 >
                   <IconArticle class="inline-block w-[1em] h-[1em] shrink-0 op65" aria-hidden="true" />
                 </span>
-                <span align-middle class="inline-block" :style="postTitleStyle(item.post.path)">{{ item.post.title }}</span>
+                <span align-middle class="inline-block">{{ item.post.title }}</span>
               </div>
 
               <div flex="~ gap-3 items-center">

@@ -3,10 +3,8 @@ import type { PostSummary } from '#shared/atproto'
 import type { Post } from '~/types'
 import IconChat from '~icons/ri/chat-1-line'
 import IconAlert from '~icons/ri/error-warning-line'
-import { normalizeSlug } from '#shared/atproto'
 import { formatDate } from '~/logics'
 import { getPayloadCachedData } from '~/logics/cache'
-import { useViewTransitionTarget } from '~/logics/view-transition'
 
 const props = defineProps<{
   type?: string
@@ -15,7 +13,6 @@ const props = defineProps<{
 }>()
 
 const NuxtLink = resolveComponent('NuxtLink')
-const { heroStyle } = useViewTransitionTarget()
 
 const { data: catalog, status, error, refresh } = await useFetch<{ items: PostSummary[] }>('/api/posts', {
   key: () => `posts-list:${props.type || 'blog'}`,
@@ -70,13 +67,6 @@ function getGroupName(p: Post) {
     return 'Upcoming'
   return getYear(p.date)
 }
-
-function postTitleStyle(path: string) {
-  if (!path.startsWith('/posts/'))
-    return undefined
-  const slug = normalizeSlug(path.slice('/posts/'.length))
-  return slug ? heroStyle(`post:${slug}`, 'vt-title') : undefined
-}
 </script>
 
 <template>
@@ -126,7 +116,7 @@ function postTitleStyle(path: string) {
         >
           <li class="no-underline" flex="~ col md:row gap-2 md:items-center">
             <div class="title text-lg leading-1.2em" flex="~ gap-2 wrap">
-              <span align-middle class="inline-block" :style="postTitleStyle(route.path)">{{ route.title }}</span>
+              <span align-middle class="inline-block">{{ route.title }}</span>
               <span
                 v-if="route.redirect"
                 align-middle op50 flex-none text-xs ml--1.5

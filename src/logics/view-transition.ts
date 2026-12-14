@@ -3,7 +3,7 @@ import { normalizeSlug } from '#shared/atproto'
 
 export type ViewTransitionDirection = 'forward' | 'back' | 'tab-left' | 'tab-right'
 
-export type HeroTransitionName = 'vt-photo' | 'vt-title' | 'vt-note'
+export type HeroTransitionName = 'vt-photo'
 
 const SECTION_ORDER: Record<string, number> = {
   '/': 0,
@@ -133,16 +133,19 @@ export function resolveNavigationTransition(
   }
 
   if (fromOrder !== undefined && toDetail) {
+    // Only morph identical photo-to-photo elements; text/note layouts differ too much and cause ghosting.
+    const canMorphPhoto = fromNorm === '/photos' && toDetail.startsWith('photo:')
     return {
       dir: 'forward',
-      targetKey: toDetail,
+      targetKey: canMorphPhoto ? toDetail : null,
     }
   }
 
   if (fromDetail && toOrder !== undefined) {
+    const canMorphPhoto = toNorm === '/photos' && fromDetail.startsWith('photo:')
     return {
       dir: 'back',
-      targetKey: fromDetail,
+      targetKey: canMorphPhoto ? fromDetail : null,
     }
   }
 

@@ -13,6 +13,7 @@ const props = defineProps<{
   targetKey: string
   bskyPostUri?: string
   bskyPostCid?: string
+  expectedCount?: number
 }>()
 
 const {
@@ -184,6 +185,7 @@ async function handleBskySubmit(text: string) {
       :comments="thread?.comments ?? []"
       :loading="loading"
       :error="threadError"
+      :expected-count="expectedCount"
       @reply="handleSelectReply"
       @retry="loadThread(true)"
     />

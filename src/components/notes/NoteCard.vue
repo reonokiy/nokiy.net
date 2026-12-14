@@ -7,22 +7,22 @@ import IconForward from '~icons/ri/corner-up-right-line'
 import IconHashtag from '~icons/ri/hashtag'
 import IconTelegram from '~icons/ri/telegram-2-line'
 import { formatDate } from '~/logics'
+import { prefetchNoteDetail } from '~/logics/cache'
 import { NOTE_INTERACTIVE_SELECTOR, resolveNoteBodyClickAction } from '~/logics/notes'
-import { useViewTransitionTarget } from '~/logics/view-transition'
 
 const props = withDefaults(defineProps<{
   note: NoteItem
   standalone?: boolean
   active?: boolean
   hideReplyQuote?: boolean
-  disableHero?: boolean
+  eagerMedia?: boolean
   showKindBadge?: boolean
   showDate?: boolean
 }>(), {
   standalone: false,
   active: false,
   hideReplyQuote: false,
-  disableHero: false,
+  eagerMedia: false,
   showKindBadge: false,
   showDate: true,
 })
@@ -32,7 +32,7 @@ const emit = defineEmits<{
 }>()
 
 const router = useRouter()
-const { heroStyle } = useViewTransitionTarget()
+const nuxtApp = useNuxtApp()
 
 const formattedDate = computed(() => {
   if (!props.note.createdAt)
@@ -61,6 +61,11 @@ const showReplyQuote = computed(() =>
 )
 
 const isCardNavigable = computed(() => !props.standalone && !props.active)
+
+function warmNoteDetail() {
+  if (isCardNavigable.value)
+    prefetchNoteDetail(props.note.rkey, nuxtApp)
+}
 
 const footerTags = computed(() => {
   if (!props.note.tags.length)
@@ -191,7 +196,7 @@ function handleBodyKeydown(event: KeyboardEvent) {
       'sm:grid sm:grid-cols-[4rem_minmax(0,1fr)] sm:gap-4 items-start',
       isCardNavigable && 'group/note cursor-pointer',
     ]"
-    :style="!disableHero ? heroStyle(`note:${note.rkey}`, 'vt-note') : undefined"
+    @pointerenter="warmNoteDetail"
     @click="handleBodyClick($event)"
     @auxclick="isCardNavigable && handleBodyAuxClick($event)"
     @keydown="handleBodyKeydown($event)"
@@ -264,7 +269,7 @@ function handleBodyKeydown(event: KeyboardEvent) {
       />
 
       <div v-if="note.media.length" :class="note.renderedHtml ? 'mt-3' : ''">
-        <NoteMediaGrid :media="note.media" />
+        <NoteMediaGrid :media="note.media" :eager="eagerMedia" />
       </div>
 
       <NoteLinkCard
@@ -405,7 +410,7 @@ function handleBodyKeydown(event: KeyboardEvent) {
           v-if="note.media.length"
           :class="streamAttachmentMarginClass"
         >
-          <NoteMediaGrid :media="note.media" />
+          <NoteMediaGrid :media="note.media" :eager="eagerMedia" />
         </div>
 
         <NoteLinkCard

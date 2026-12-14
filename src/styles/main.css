@@ -206,7 +206,15 @@ html.vt-nav {
   view-transition-name: none;
 }
 
-html.vt-nav .vt-page-content {
+/* Forward/back transitions capture the full <main> so SubNav mount/unmount never shifts page-content vertically */
+html.vt-nav[data-vt-dir='forward'] .vt-main,
+html.vt-nav[data-vt-dir='back'] .vt-main {
+  view-transition-name: page-content;
+}
+
+/* Tab switches keep SubNav / AdminNav live and stationary while only the content column cross-fades */
+html.vt-nav[data-vt-dir='tab-left'] .vt-page-content,
+html.vt-nav[data-vt-dir='tab-right'] .vt-page-content {
   view-transition-name: page-content;
 }
 
@@ -229,27 +237,9 @@ html.vt-nav::view-transition-new(page-content) {
   mix-blend-mode: normal;
 }
 
-html.vt-nav[data-vt-dir='forward'] .vt-sub-nav,
-html.vt-nav[data-vt-dir='back'] .vt-sub-nav {
-  view-transition-name: section-nav;
-}
-
-html.vt-nav[data-vt-admin-boundary='1'] .vt-admin-nav {
-  view-transition-name: admin-nav;
-}
-
-html.vt-nav::view-transition-group(section-nav),
-html.vt-nav::view-transition-group(admin-nav) {
-  z-index: 30;
-  animation-duration: 0.24s;
-  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-html.vt-nav::view-transition-group(vt-photo),
-html.vt-nav::view-transition-group(vt-title),
-html.vt-nav::view-transition-group(vt-note) {
+html.vt-nav::view-transition-group(vt-photo) {
   z-index: 50;
-  animation-duration: 0.38s;
+  animation-duration: 0.32s;
   animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -260,18 +250,8 @@ html.vt-nav::view-transition-new(vt-photo) {
   object-fit: cover;
   overflow: clip;
   mix-blend-mode: normal;
-  animation-duration: 0.38s;
+  animation-duration: 0.32s;
   animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-html.vt-nav::view-transition-old(vt-title),
-html.vt-nav::view-transition-new(vt-title),
-html.vt-nav::view-transition-old(vt-note),
-html.vt-nav::view-transition-new(vt-note) {
-  height: 100%;
-  object-fit: none;
-  object-position: left top;
-  overflow: visible;
 }
 
 @keyframes vt-fade-out {
@@ -294,16 +274,16 @@ html.vt-nav::view-transition-new(vt-note) {
 
 @keyframes vt-push-old-move {
   from {
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
   to {
-    transform: translate3d(-10px, 0, 0) scale(0.988);
+    transform: translate3d(-8px, 0, 0);
   }
 }
 
 @keyframes vt-push-new-move {
   from {
-    transform: translate3d(18px, 0, 0);
+    transform: translate3d(10px, 0, 0);
   }
   to {
     transform: translate3d(0, 0, 0);
@@ -312,16 +292,16 @@ html.vt-nav::view-transition-new(vt-note) {
 
 @keyframes vt-pop-old-move {
   from {
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
   to {
-    transform: translate3d(14px, 0, 0) scale(0.988);
+    transform: translate3d(8px, 0, 0);
   }
 }
 
 @keyframes vt-pop-new-move {
   from {
-    transform: translate3d(-14px, 0, 0);
+    transform: translate3d(-10px, 0, 0);
   }
   to {
     transform: translate3d(0, 0, 0);
@@ -333,13 +313,13 @@ html.vt-nav::view-transition-new(vt-note) {
     transform: translate3d(0, 0, 0);
   }
   to {
-    transform: translate3d(-10px, 0, 0);
+    transform: translate3d(-8px, 0, 0);
   }
 }
 
 @keyframes vt-tab-right-new-move {
   from {
-    transform: translate3d(16px, 0, 0);
+    transform: translate3d(10px, 0, 0);
   }
   to {
     transform: translate3d(0, 0, 0);
@@ -351,69 +331,74 @@ html.vt-nav::view-transition-new(vt-note) {
     transform: translate3d(0, 0, 0);
   }
   to {
-    transform: translate3d(10px, 0, 0);
+    transform: translate3d(8px, 0, 0);
   }
 }
 
 @keyframes vt-tab-left-new-move {
   from {
-    transform: translate3d(-16px, 0, 0);
+    transform: translate3d(-10px, 0, 0);
   }
   to {
     transform: translate3d(0, 0, 0);
   }
 }
 
+/* Simultaneous overlapping cross-fades prevent any blank-frame flash between old and new snapshots */
 html.vt-nav[data-vt-dir='forward']::view-transition-old(page-content) {
   z-index: 1;
   animation:
-    vt-fade-out 0.095s cubic-bezier(0.25, 1, 0.5, 1) both,
-    vt-push-old-move 0.095s cubic-bezier(0.25, 1, 0.5, 1) both;
+    vt-fade-out 0.14s cubic-bezier(0.25, 1, 0.5, 1) both,
+    vt-push-old-move 0.16s cubic-bezier(0.25, 1, 0.5, 1) both;
 }
 
 html.vt-nav[data-vt-dir='forward']::view-transition-new(page-content) {
   z-index: 10;
   animation:
-    vt-fade-in 0.17s cubic-bezier(0.22, 1, 0.36, 1) 0.095s both,
-    vt-push-new-move 0.3s cubic-bezier(0.16, 1, 0.3, 1) 0.095s both;
+    vt-fade-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both,
+    vt-push-new-move 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 html.vt-nav[data-vt-dir='back']::view-transition-old(page-content) {
-  z-index: 10;
+  z-index: 1;
   animation:
-    vt-fade-out 0.095s cubic-bezier(0.25, 1, 0.5, 1) both,
-    vt-pop-old-move 0.095s cubic-bezier(0.25, 1, 0.5, 1) both;
+    vt-fade-out 0.14s cubic-bezier(0.25, 1, 0.5, 1) both,
+    vt-pop-old-move 0.16s cubic-bezier(0.25, 1, 0.5, 1) both;
 }
 
 html.vt-nav[data-vt-dir='back']::view-transition-new(page-content) {
-  z-index: 1;
+  z-index: 10;
   animation:
-    vt-fade-in 0.17s cubic-bezier(0.22, 1, 0.36, 1) 0.095s both,
-    vt-pop-new-move 0.3s cubic-bezier(0.16, 1, 0.3, 1) 0.095s both;
+    vt-fade-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both,
+    vt-pop-new-move 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 html.vt-nav[data-vt-dir='tab-right']::view-transition-old(page-content) {
+  z-index: 1;
   animation:
-    vt-fade-out 0.095s cubic-bezier(0.25, 1, 0.5, 1) both,
-    vt-tab-right-old-move 0.095s cubic-bezier(0.25, 1, 0.5, 1) both;
+    vt-fade-out 0.14s cubic-bezier(0.25, 1, 0.5, 1) both,
+    vt-tab-right-old-move 0.16s cubic-bezier(0.25, 1, 0.5, 1) both;
 }
 
 html.vt-nav[data-vt-dir='tab-right']::view-transition-new(page-content) {
+  z-index: 10;
   animation:
-    vt-fade-in 0.17s cubic-bezier(0.22, 1, 0.36, 1) 0.095s both,
-    vt-tab-right-new-move 0.3s cubic-bezier(0.16, 1, 0.3, 1) 0.095s both;
+    vt-fade-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both,
+    vt-tab-right-new-move 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 html.vt-nav[data-vt-dir='tab-left']::view-transition-old(page-content) {
+  z-index: 1;
   animation:
-    vt-fade-out 0.095s cubic-bezier(0.25, 1, 0.5, 1) both,
-    vt-tab-left-old-move 0.095s cubic-bezier(0.25, 1, 0.5, 1) both;
+    vt-fade-out 0.14s cubic-bezier(0.25, 1, 0.5, 1) both,
+    vt-tab-left-old-move 0.16s cubic-bezier(0.25, 1, 0.5, 1) both;
 }
 
 html.vt-nav[data-vt-dir='tab-left']::view-transition-new(page-content) {
+  z-index: 10;
   animation:
-    vt-fade-in 0.17s cubic-bezier(0.22, 1, 0.36, 1) 0.095s both,
-    vt-tab-left-new-move 0.3s cubic-bezier(0.16, 1, 0.3, 1) 0.095s both;
+    vt-fade-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both,
+    vt-tab-left-new-move 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes vt-viewer-strip-in {

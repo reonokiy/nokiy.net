@@ -1,7 +1,6 @@
 <script setup lang='ts'>
 import { parentPagePath } from '#shared/navigation'
 import { formatDate } from '~/logics'
-import { useViewTransitionTarget } from '~/logics/view-transition'
 
 const { frontmatter } = defineProps({
   frontmatter: {
@@ -9,8 +8,6 @@ const { frontmatter } = defineProps({
     required: true,
   },
 })
-
-const { heroStyle } = useViewTransitionTarget()
 
 const router = useRouter()
 const route = useRoute()
@@ -108,10 +105,7 @@ const ArtComponent = computed(() => {
     :class="[frontmatter.wrapperClass]"
   >
     <h1 class="mb-0 slide-enter-50">
-      <span
-        class="inline-block"
-        :style="frontmatter.transitionKey ? heroStyle(frontmatter.transitionKey, 'vt-title') : undefined"
-      >
+      <span class="inline-block">
         {{ frontmatter.display ?? frontmatter.title }}
       </span>
     </h1>
@@ -155,6 +149,7 @@ const ArtComponent = computed(() => {
       :target-key="frontmatter.targetKey"
       :bsky-post-uri="frontmatter.bskyPostUri"
       :bsky-post-cid="frontmatter.bskyPostCid"
+      :expected-count="frontmatter.commentCount"
     />
   </div>
   <div v-if="route.path !== '/' && !frontmatter.noNav" data-markdown-ignore class="prose m-auto mt-8 mb-8 slide-enter animate-delay-500 print:hidden">

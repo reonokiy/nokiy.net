@@ -13,6 +13,7 @@ import {
   signOutBsky,
   startBskySignIn,
 } from '~/logics/bsky-auth'
+import { getPayloadCachedData } from '~/logics/cache'
 
 export type CommentTab = 'anonymous' | 'bsky'
 
@@ -43,6 +44,7 @@ export function useComments(options: UseCommentsOptions) {
 
   const { data: configData } = useFetch<SiteRuntimeConfig>('/api/config', {
     key: 'site-runtime-config',
+    getCachedData: getPayloadCachedData,
     default: () => FALLBACK_CONFIG,
   })
 
@@ -53,6 +55,8 @@ export function useComments(options: UseCommentsOptions) {
     refresh: refreshThread,
   } = useFetch<ThreadPayload>('/api/comments', {
     key: () => `comments:${options.targetKey.value}`,
+    lazy: true,
+    getCachedData: getPayloadCachedData,
     query: computed(() => ({ target: options.targetKey.value })),
     watch: [options.targetKey],
   })

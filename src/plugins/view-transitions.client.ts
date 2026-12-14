@@ -1,4 +1,5 @@
-import { consumeSkipNextViewTransition, resolveNavigationTransition, useViewTransitionTarget } from '~/logics/view-transition'
+import type { NoteDetail } from '#shared/atproto'
+import { consumeSkipNextViewTransition, extractDetailTransitionKey, resolveNavigationTransition, useViewTransitionTarget } from '~/logics/view-transition'
 
 export default defineNuxtPlugin((nuxtApp) => {
   const router = useRouter()
@@ -12,8 +13,25 @@ export default defineNuxtPlugin((nuxtApp) => {
     const root = document.documentElement
     root.classList.remove('vt-nav')
     delete root.dataset.vtDir
-    delete root.dataset.vtAdminBoundary
     setTransitionTarget(null)
+  }
+
+  function isInSameNoteThread(fromKey: string | null, toKey: string | null): boolean {
+    if (!fromKey?.startsWith('note:') || !toKey?.startsWith('note:') || fromKey === toKey)
+      return false
+    const fromRkey = fromKey.slice('note:'.length)
+    const toRkey = toKey.slice('note:'.length)
+    const fromDetail = nuxtApp.payload.data[`note:${fromRkey}`] as NoteDetail | undefined
+    if (fromDetail && Array.isArray(fromDetail.ancestors)) {
+      if (fromDetail.ancestors.some(item => item.rkey === toRkey) || fromDetail.replies?.some(item => item.rkey === toRkey))
+        return true
+    }
+    const toDetail = nuxtApp.payload.data[`note:${toRkey}`] as NoteDetail | undefined
+    if (toDetail && Array.isArray(toDetail.ancestors)) {
+      if (toDetail.ancestors.some(item => item.rkey === fromRkey) || toDetail.replies?.some(item => item.rkey === fromRkey))
+        return true
+    }
+    return false
   }
 
   onNuxtReady(() => {
@@ -51,12 +69,26 @@ export default defineNuxtPlugin((nuxtApp) => {
   router.beforeEach(async (to, from) => {
     const wasPopstate = isPopstate
     isPopstate = false
+    const root = document.documentElement
+
+    if (to.path !== from.path)
+      root.classList.add('no-sliding')
 
     if (consumeSkipNextViewTransition()) {
       to.meta.viewTransition = false
       cleanup()
       return
     }
+
+    // Switching focus between notes in the same thread should update smoothly in-place without flashing the whole page.
+    const fromKey = extractDetailTransitionKey(from.path)
+    const toKey = extractDetailTransitionKey(to.path)
+    if (isInSameNoteThread(fromKey, toKey)) {
+      to.meta.viewTransition = false
+      cleanup()
+      return
+    }
+
     if (to.meta.viewTransition === false)
       delete to.meta.viewTransition
 
@@ -70,13 +102,8 @@ export default defineNuxtPlugin((nuxtApp) => {
       ? galleryPayload.items.map(item => item.rkey).filter((r): r is string => Boolean(r))
       : undefined
     const { dir, targetKey } = resolveNavigationTransition(from.path, to.path, wasPopstate, photoOrder)
-    const root = document.documentElement
-    root.classList.add('no-sliding', 'vt-nav')
+    root.classList.add('vt-nav')
     root.dataset.vtDir = dir
-    if (from.path.startsWith('/admin') !== to.path.startsWith('/admin'))
-      root.dataset.vtAdminBoundary = '1'
-    else
-      delete root.dataset.vtAdminBoundary
     setTransitionTarget(targetKey)
 
     if (targetKey)

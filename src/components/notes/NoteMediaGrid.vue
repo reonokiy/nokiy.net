@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { CSSProperties } from 'vue'
 import type { NoteMediaItem } from '#shared/atproto'
 import IconPrev from '~icons/ri/arrow-left-s-line'
 import IconNext from '~icons/ri/arrow-right-s-line'
@@ -6,9 +7,14 @@ import IconAttachment from '~icons/ri/attachment-2'
 import IconClose from '~icons/ri/close-line'
 import { withBlobImageParams } from '~/components/photos/helpers'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   media: NoteMediaItem[]
-}>()
+  eager?: boolean
+}>(), {
+  eager: false,
+})
+
+const SINGLE_IMAGE_MAX_HEIGHT_PX = 448
 
 const images = computed(() => props.media.filter(item => item.kind === 'image'))
 const videos = computed(() => props.media.filter(item => item.kind === 'video'))
@@ -20,6 +26,16 @@ const loadedCids = ref<Record<string, boolean>>({})
 
 function markLoaded(cid: string) {
   loadedCids.value[cid] = true
+}
+
+function getSingleImageBoxStyle(item: NoteMediaItem): CSSProperties | undefined {
+  if (!item.width || !item.height || item.width <= 0 || item.height <= 0)
+    return undefined
+  const cappedWidth = Math.min(item.width, Math.round(SINGLE_IMAGE_MAX_HEIGHT_PX * (item.width / item.height)))
+  return {
+    aspectRatio: `${item.width} / ${item.height}`,
+    width: `min(100%, ${cappedWidth}px)`,
+  }
 }
 
 const activeLightbox = computed(() =>
@@ -77,13 +93,15 @@ onMounted(() => {
     <!-- Images Grid -->
     <div
       v-if="images.length === 1"
-      class="photos relative isolate inline-flex max-w-full overflow-hidden rounded-sm align-top cursor-zoom-in"
+      class="photos relative isolate block max-w-full overflow-hidden rounded-sm bg-zinc-500/[0.06] align-top cursor-zoom-in"
+      :style="getSingleImageBoxStyle(images[0]!)"
       @click.stop.prevent="openLightbox(0)"
     >
       <div
-        v-if="images[0]!.placeholder && !loadedCids[images[0]!.cid]"
+        v-if="images[0]!.placeholder"
         aria-hidden="true"
-        class="absolute inset-0 z-0 pointer-events-none"
+        class="absolute inset-0 z-0 pointer-events-none transition-opacity duration-200"
+        :class="loadedCids[images[0]!.cid] ? 'opacity-0' : 'opacity-100'"
         :style="imagePlaceholderStyle(images[0]!)"
       />
       <AdaptivePhoto
@@ -93,10 +111,13 @@ onMounted(() => {
         :alt="images[0]!.alt || 'Note image'"
         :width="images[0]!.width"
         :height="images[0]!.height"
-        loading="lazy"
-        decoding="async"
-        img-class="relative z-1 block w-auto! h-auto! max-w-full max-h-112 m-0!"
+        :loading="eager ? 'eager' : 'lazy'"
+        :decoding="eager ? 'sync' : 'async'"
+        :img-class="getSingleImageBoxStyle(images[0]!)
+          ? 'relative z-1 block w-full! h-full! object-cover m-0!'
+          : 'relative z-1 block w-auto! h-auto! max-w-full max-h-112 m-0!'"
         @load="markLoaded(images[0]!.cid)"
+        @error="markLoaded(images[0]!.cid)"
       />
     </div>
 
@@ -109,13 +130,14 @@ onMounted(() => {
         v-for="(img, idx) in images"
         :key="img.cid"
         type="button"
-        class="photos group relative isolate overflow-hidden rounded-sm bg-zinc-100/70 dark:bg-zinc-900/70 aspect-square p-0 border-0 cursor-zoom-in"
+        class="photos group relative isolate overflow-hidden rounded-sm bg-zinc-500/[0.06] aspect-square p-0 border-0 cursor-zoom-in"
         @click.stop.prevent="openLightbox(idx)"
       >
         <div
-          v-if="img.placeholder && !loadedCids[img.cid]"
+          v-if="img.placeholder"
           aria-hidden="true"
-          class="absolute inset-0 z-0 pointer-events-none"
+          class="absolute inset-0 z-0 pointer-events-none transition-opacity duration-200"
+          :class="loadedCids[img.cid] ? 'opacity-0' : 'opacity-100'"
           :style="imagePlaceholderStyle(img)"
         />
         <AdaptivePhoto
@@ -125,16 +147,17 @@ onMounted(() => {
           :alt="img.alt || `Image ${idx + 1}`"
           :width="img.width"
           :height="img.height"
-          loading="lazy"
-          decoding="async"
-          img-class="relative z-1 block w-full h-full object-cover m-0! transition-transform duration-300 group-hover:scale-102"
+          :loading="eager ? 'eager' : 'lazy'"
+          :decoding="eager ? 'sync' : 'async'"
+          img-class="relative z-1 block w-full h-full object-cover m-0!"
           @load="markLoaded(img.cid)"
+          @error="markLoaded(img.cid)"
         />
       </button>
     </div>
 
     <!-- Video Players -->
-    <div v-for="vid in videos" :key="vid.cid" class="overflow-hidden rounded-sm border border-zinc-200/70 dark:border-zinc-800/70 bg-black">
+    <div v-for="vid in videos" :key="vid.cid" class="overflow-hidden rounded-sm bg-black">
       <video
         controls
         playsinline

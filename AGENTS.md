@@ -15,7 +15,13 @@ This file defines mandatory engineering and UI rules for automated agents and co
 - **Dynamic Maintenance of the Design Spec**:
   - Whenever you add, remove, or evolve any UI component, visual token, layout pattern, or styling rule, **update [`docs/design-system.md`](./docs/design-system.md) in the same change** so the design specification stays synchronized with the codebase.
 
-## 2. Verification Before Completing Changes
+## 2. UI & Browser Testing Specification (Mandatory)
+
+- **Always follow [`docs/testing-guidelines.md`](./docs/testing-guidelines.md) after any UI change** and keep it dynamically updated as testing practices evolve.
+- **Do not rely on screenshots alone**: after UI changes, verify in a real browser with **both screenshots AND interactive click-flow screen recordings** clicking across multiple positions/routes (tabs, timeline → detail → back → repeat, in-thread switches, photo detail/lightbox, theme toggle) to confirm **zero jank (`卡顿`), zero flicker (`闪烁`), and zero layout shift (`布局偏移`, CLS <= 0.01)**.
+- **Test across multiple environments**: verify under **both Fast and Throttled/Slow network conditions** AND in **both Light and Dark themes**.
+
+## 3. Verification Before Completing Changes
 
 Run the relevant checks after code or UI changes:
 
@@ -24,6 +30,7 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm build
+pnpm run test:browser
 ```
 
 For UI changes, also verify that no forbidden floating styles were introduced:

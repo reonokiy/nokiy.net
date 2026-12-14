@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { NoteDetail, NoteItem, SiteRuntimeConfig } from '#shared/atproto'
 import { buildNoteTargetKey, DEFAULT_SITE_ORIGIN, toSiteDateKey } from '#shared/atproto'
-import { findCachedNote, getPayloadCachedData } from '~/logics/cache'
+import { findCachedNoteDetail, getPayloadCachedData } from '~/logics/cache'
 
 interface ThreadRenderItem {
   note: NoteItem
@@ -66,18 +66,27 @@ function deriveFromPreviousThread(targetRkey: string): NoteDetail | null {
   return { ...target, ancestors, replies }
 }
 
+const cachedDetail = computed(() => findCachedNoteDetail(rkey.value, nuxtApp))
+
 const note = computed<NoteDetail | null>(() => {
   if (fetchedNote.value && fetchedNote.value.rkey === rkey.value)
     return fetchedNote.value
   const fromPrev = deriveFromPreviousThread(rkey.value)
   if (fromPrev)
     return fromPrev
-  const cached = findCachedNote(rkey.value, `note:${rkey.value}`, nuxtApp, { cause: 'initial' })
-  return cached ? { ...cached, ancestors: [], replies: [] } : null
+  const cached = cachedDetail.value
+  // Avoid rendering a reply note at the top of the page before its uncached ancestors arrive (prevents severe vertical CLS).
+  if (cached && (cached.hasAllAncestors || !cached.detail.replyTo))
+    return cached.detail
+  return null
 })
 
 const isThreadResolved = computed(() =>
-  Boolean(fetchedNote.value && fetchedNote.value.rkey === rkey.value),
+  Boolean(
+    (fetchedNote.value && fetchedNote.value.rkey === rkey.value)
+    || deriveFromPreviousThread(rkey.value)
+    || cachedDetail.value?.hasAllAncestors,
+  ),
 )
 
 if (error.value && import.meta.server)
@@ -198,9 +207,10 @@ useSeoMeta({
           >
             <div
               :aria-current="entry.role === 'current' ? 'true' : undefined"
+              class="transition-opacity duration-200"
               :class="entry.role === 'current'
-                ? ''
-                : 'op40 hover:op100 transition-opacity'"
+                ? 'op100'
+                : 'op40 hover:op100'"
             >
               <NoteCard
                 :note="entry.note"
@@ -208,7 +218,7 @@ useSeoMeta({
                 :active="entry.role === 'current'"
                 :show-date="entry.showDate"
                 :hide-reply-quote="entry.hideReplyQuote"
-                :disable-hero="entry.role !== 'current'"
+                :eager-media="true"
                 @select-tag="selectTag"
               />
             </div>
@@ -220,6 +230,7 @@ useSeoMeta({
         :target-key="targetKey"
         :bsky-post-uri="note.bskyPostUri"
         :bsky-post-cid="note.bskyPostCid"
+        :expected-count="note.commentCount"
       />
 
       <div data-markdown-ignore class="mt-8 print:hidden">

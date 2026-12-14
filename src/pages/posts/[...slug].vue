@@ -50,6 +50,7 @@ const frontmatter = computed(() => {
       backLink: '/posts',
       bskyPostUri: p.bskyPostUri,
       bskyPostCid: p.bskyPostCid,
+      commentCount: p.commentCount,
       targetKey: targetKey.value,
       transitionKey: `post:${slug.value}`,
     }
@@ -68,6 +69,7 @@ const frontmatter = computed(() => {
         art: cached.art || 'dots',
         place: cached.place,
         placeLink: cached.placeLink,
+        commentCount: cached.commentCount,
         backLink: '/posts',
         transitionKey: `post:${slug.value}`,
       }

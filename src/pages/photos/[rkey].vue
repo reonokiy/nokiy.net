@@ -8,7 +8,6 @@ import IconHashtag from '~icons/ri/hashtag'
 import { bskyPostWebUrl, buildPhotoTargetKey, DEFAULT_BSKY_HANDLE, DEFAULT_SITE_ORIGIN, getPhotoPath, getPhotoPathSegment } from '#shared/atproto'
 import {
   extractBlobFormatFromUrl,
-  getPhotoAspectStyle,
   getPhotoPlaceholderStyle,
   getPreferredPhotoUrl,
   withBlobImageParams,
@@ -82,7 +81,16 @@ const siteOrigin = computed(() => configData.value?.siteOrigin || DEFAULT_SITE_O
 const bskyHandle = computed(() => configData.value?.bskyHandle || DEFAULT_BSKY_HANDLE)
 const bskyUrl = computed(() => bskyPostWebUrl(activePhoto.value?.bskyPostUri, bskyHandle.value))
 const placeholderStyle = computed(() => activePhoto.value ? getPhotoPlaceholderStyle(activePhoto.value) : {})
-const frameStyle = computed(() => activePhoto.value ? getPhotoAspectStyle(activePhoto.value) : {})
+const frameStyle = computed<CSSProperties>(() => {
+  const current = activePhoto.value
+  if (!current?.width || !current?.height || current.width <= 0 || current.height <= 0)
+    return {}
+  const ratio = current.width / current.height
+  return {
+    aspectRatio: `${current.width} / ${current.height}`,
+    width: `min(100%, 56rem, calc((100svh - 14rem) * ${ratio.toFixed(6)}))`,
+  }
+})
 const heroFrameTransitionStyle = computed<CSSProperties | undefined>(() => {
   if (viewerVtState.value !== 'idle' && viewerMorphPhoto.value && !viewerOpen.value)
     return { viewTransitionName: 'vt-viewer-photo' }
@@ -419,7 +427,8 @@ onUnmounted(() => {
           <div
             ref="heroFrameRef"
             :key="`frame:${activePhoto.rkey}`"
-            class="photos relative isolate overflow-hidden rounded-sm mx-auto w-fit max-w-[min(100%,56rem)] max-h-[calc(100svh-14rem)] bg-zinc-100/60 dark:bg-zinc-900/60 flex items-center justify-center cursor-zoom-in"
+            class="photos relative isolate overflow-hidden rounded-sm mx-auto max-w-[min(100%,56rem)] max-h-[calc(100svh-14rem)] bg-zinc-500/[0.06] flex items-center justify-center cursor-zoom-in"
+            :class="activePhoto.width && activePhoto.height ? '' : 'w-fit'"
             :style="[frameStyle, heroFrameTransitionStyle]"
             @click="openViewer"
           >
@@ -441,7 +450,9 @@ onUnmounted(() => {
               :height="activePhoto.height"
               decoding="async"
               :img-class="[
-                'no-preview relative z-1 block w-auto h-auto max-w-full max-h-[calc(100svh-14rem)] object-contain m-0! transition-opacity duration-200',
+                activePhoto.width && activePhoto.height
+                  ? 'no-preview relative z-1 block w-full h-full object-contain m-0! transition-opacity duration-200'
+                  : 'no-preview relative z-1 block w-auto h-auto max-w-full max-h-[calc(100svh-14rem)] object-contain m-0! transition-opacity duration-200',
                 clientSwitched && !imageLoaded ? 'opacity-0' : 'opacity-100',
               ].join(' ')"
               @load="imageLoaded = true"
@@ -527,6 +538,7 @@ onUnmounted(() => {
             :target-key="targetKey"
             :bsky-post-uri="activePhoto.bskyPostUri"
             :bsky-post-cid="activePhoto.bskyPostCid"
+            :expected-count="activePhoto.commentCount"
           />
 
           <div data-markdown-ignore class="mt-8 print:hidden">

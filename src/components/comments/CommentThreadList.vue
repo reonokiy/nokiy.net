@@ -2,16 +2,21 @@
 import type { CommentItem as CommentData } from '#shared/atproto'
 import IconAlert from '~icons/ri/error-warning-line'
 
-defineProps<{
+const props = defineProps<{
   comments: CommentData[]
   loading: boolean
   error: string | null
+  expectedCount?: number
 }>()
 
 const emit = defineEmits<{
   reply: [comment: CommentData]
   retry: []
 }>()
+
+const skeletonCount = computed(() =>
+  props.expectedCount && props.expectedCount > 0 ? Math.min(props.expectedCount, 2) : 0,
+)
 </script>
 
 <template>
@@ -42,9 +47,9 @@ const emit = defineEmits<{
     </button>
   </div>
 
-  <div v-else-if="loading" role="status" aria-live="polite" aria-label="Loading comments" class="space-y-6 py-2">
+  <div v-else-if="loading && skeletonCount > 0" role="status" aria-live="polite" aria-label="Loading comments" class="space-y-6 py-2">
     <span class="sr-only">Loading comments</span>
-    <div v-for="idx in 2" :key="idx" aria-hidden="true" class="space-y-2">
+    <div v-for="idx in skeletonCount" :key="idx" aria-hidden="true" class="space-y-2">
       <div class="flex items-center justify-between gap-4">
         <div class="h-3.5 w-24 rounded bg-zinc-500/12 dark:bg-zinc-400/12 animate-pulse motion-reduce:animate-none" />
         <div class="h-3 w-16 rounded bg-zinc-500/12 dark:bg-zinc-400/12 animate-pulse motion-reduce:animate-none" />

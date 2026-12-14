@@ -82,7 +82,7 @@ onKeyStroke('Escape', (e) => {
     <ArtDots />
   </ClientOnly>
   <NavBar />
-  <main class="px-7 py-10 of-x-hidden">
+  <main class="vt-main px-7 py-10 of-x-hidden">
     <SubNav v-if="showSubNav" class="vt-sub-nav" />
     <AdminNav v-else-if="showAdminNav" class="vt-admin-nav" />
     <div class="vt-page-content">

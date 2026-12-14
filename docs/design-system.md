@@ -81,10 +81,17 @@ nokiy.net follows a monochrome, typographic editorial aesthetic (inspired by `an
 - **Photography & media frames**: `rounded-sm` (`2px`) for sharp photo/video presentation.
 - **Avoid large card radii** (`rounded-lg`, `rounded-xl`, `rounded-2xl`) on UI containers.
 
-### 2.4 Motion & Transitions
+### 2.4 Motion, View Transitions & Anti-Flicker
 
 - Prefer crisp `transition-colors` and `transition-opacity` (`150ms–200ms`).
-- Route navigation and photo viewer continuity use native View Transitions (`src/styles/main.css` + `src/logics/view-transition.ts`).
+- Route navigation uses native View Transitions (`src/styles/main.css` + `src/plugins/view-transitions.client.ts` + `src/logics/view-transition.ts`):
+  - **Simultaneous overlapping cross-fades**: Never use sequential fade-out followed by delayed fade-in (which creates a blank-frame flash).
+  - **Stable vertical anchor**: `forward`/`back` transitions capture `.vt-main` so `SubNav` mounting/unmounting never teleports content vertically; `tab-left`/`tab-right` transitions capture `.vt-page-content` while keeping `SubNav` stationary.
+  - **Photo-only hero morphing**: Only identical photo-to-photo transitions (`/photos` ↔ `/photos/[rkey]`, `/admin/photos` ↔ `/admin/photos/[rkey]`, and `PhotoViewer`) use `vt-photo`. Never morph mismatched text/card layouts (`vt-note`/`vt-title` are forbidden).
+  - **In-thread focus shifts**: Navigating between notes within the same thread skips full-page View Transitions and cross-fades opacity smoothly in-place.
+- **Zero Layout Shift (CLS)**:
+  - Media containers (`NoteMediaGrid.vue`, `PhotoGrid.vue`, `photos/[rkey].vue`) must reserve exact aspect ratios before images finish loading, paired with BlurHash placeholders.
+  - Comment lists (`CommentThreadList.vue`) only render loading skeletons when `expectedCount > 0`, preventing 0-comment pages from expanding and collapsing.
 - Functional popovers animate with subtle opacity + short linear translate (`3px–4px`), never `scale(...)` bounce/pop.
 - Respect `@media (prefers-reduced-motion: reduce)`.
 
@@ -152,12 +159,13 @@ Before finishing any UI modification:
    (Expected: zero matches.)
 2. Audit visual density in both **light (`#fff`)** and **dark (`#050505`)** modes to ensure there are no stacked horizontal/vertical divider lines or floating card frames.
 3. Confirm any newly introduced or altered UI pattern is documented in this file (`docs/design-system.md`).
-4. Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` (plus `pnpm run test:browser` when changing routes/hydration/visual layout).
+4. Follow all browser verification gates in [`docs/testing-guidelines.md`](./testing-guidelines.md): test **light & dark themes**, **fast & throttled slow networks**, **multi-location click-flow video recordings** (verifying zero jank, zero flicker, zero CLS), and screenshots alongside `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm run test:browser`.
 
 ---
 
 ## 5. Changelog
 
+- **2026-12-14 (v3 — Anti-Flicker & Zero-CLS Motion Rules)**: Documented simultaneous overlapping View Transitions, `.vt-main` vs `.vt-page-content` anchoring, photo-only hero morphing, in-thread seamless focus shifts, aspect-ratio media reservation, zero-comment skeleton suppression, and cross-referenced mandatory video/network/theme verification in `docs/testing-guidelines.md`.
 - **2026-12-14 (v2.1 — Mobile Layout & Typography Polish)**: Constrained `.note-thread-row` grid tracks (`minmax(0, 1fr)` / `min-width: 0`) and kept forwarded note headers single-line (`NoteCard.vue`), made section/admin tabs single-line horizontally scrollable (`SubNav.vue`, `AdminNav.vue`) while removing the duplicate `SubNav` RSS link, stacked `Footer.vue` cleanly on mobile (`flex-col sm:flex-row`, `text-xs sm:text-sm`), and completed webfont weights (`Inter` `400–800`, `DM Mono` `400–500`, `Noto Sans JP` `400–800`).
 - **2026-12-14 (v2 — Borderless / Zero-Divider Refinement)**: Removed stacked horizontal and vertical divider lines across note threads, link previews, comments section/tabs/composer, photo EXIF/histogram, admin views, and UI popovers. Standardized on whitespace, typographic opacity contrast, and borderless flat matte tints (`bg-zinc-500/[0.07]`) matching the site's native code blocks and inline tags.
 - **2026-12-14 (v1 — Flat Planar Baseline)**: Established dedicated `docs/design-system.md` enshrining the strictly flat / planar editorial design language (`平面设计语言`). Permanently removed `.card-surface` frosted glass cards and eliminated all drop shadows, `backdrop-blur`, gradient card fills, focus ring halos, and floating boxes.
