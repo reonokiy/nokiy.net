@@ -28,25 +28,32 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 413, statusMessage: 'Image file exceeds 25 MiB limit', message: 'Image file exceeds 25 MiB limit' })
   }
 
-  const parts = await readMultipartFormData(event).catch(() => null)
-  if (!parts?.length)
+  const contentType = getRequestHeader(event, 'content-type') || ''
+  if (!contentType.toLowerCase().startsWith('multipart/form-data'))
     throw createError({ statusCode: 400, statusMessage: 'Multipart form data is required', message: 'Multipart form data is required' })
 
-  const filePart = parts.find(part => part.name === 'file')
-  if (!filePart?.data?.byteLength)
+  // Use native Web FormData (Undici streaming parser) instead of h3's readMultipartFormData,
+  // whose byte-by-byte JS array/string parser allocates >10x payload size on V8 heap and OOMs on large photos.
+  const formData = await readFormData(event).catch(() => null)
+  if (!formData)
+    throw createError({ statusCode: 400, statusMessage: 'Multipart form data is required', message: 'Multipart form data is required' })
+
+  const fileEntry = formData.get('file')
+  if (!fileEntry || typeof fileEntry === 'string' || fileEntry.size <= 0)
     throw createError({ statusCode: 400, statusMessage: 'Image file is required', message: 'Image file is required' })
 
-  if (filePart.data.byteLength > MAX_PHOTO_UPLOAD_BYTES)
+  if (fileEntry.size > MAX_PHOTO_UPLOAD_BYTES)
     throw createError({ statusCode: 413, statusMessage: 'Image file exceeds 25 MiB limit', message: 'Image file exceeds 25 MiB limit' })
 
-  const mimeType = normalizePhotoMimeType(filePart.type, filePart.filename)
+  const filename = fileEntry.name || undefined
+  const mimeType = normalizePhotoMimeType(fileEntry.type, filename)
   if (!mimeType)
     throw createError({ statusCode: 415, statusMessage: 'Unsupported image format', message: 'Unsupported image format' })
 
   const fields = new Map<string, string>()
-  for (const part of parts) {
-    if (!part.filename && part.name)
-      fields.set(part.name, part.data.toString('utf8'))
+  for (const [name, value] of formData.entries()) {
+    if (typeof value === 'string')
+      fields.set(name, value)
   }
 
   let slug: string | undefined
@@ -97,9 +104,9 @@ export default defineEventHandler(async (event) => {
       headers: {
         'Authorization': `Bearer ${config.syncApiToken}`,
         'Content-Type': mimeType,
-        ...(filePart.filename ? { 'X-File-Name': encodeURIComponent(filePart.filename) } : {}),
+        ...(filename ? { 'X-File-Name': encodeURIComponent(filename) } : {}),
       },
-      body: new Blob([new Uint8Array(filePart.data)], { type: mimeType }),
+      body: fileEntry,
       signal: AbortSignal.timeout(60_000),
     })
   }
