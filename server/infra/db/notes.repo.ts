@@ -33,7 +33,7 @@ export function mapNoteAttachmentsToItems(records: NoteAttachmentRecord[]): Note
       items.push({
         kind: 'image',
         cid,
-        url: blobUrl(cid, 1200),
+        url: blobUrl(originalCid ?? cid, 1200),
         originalUrl: originalCid ? blobUrl(originalCid) : blobUrl(cid),
         mimeType: entry.blob.mimeType || 'image/webp',
         ...(entry.alt ? { alt: entry.alt } : {}),

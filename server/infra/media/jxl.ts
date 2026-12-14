@@ -246,11 +246,11 @@ export function createSharpFromDecoded(decoded: DecodedJxlImage): ReturnType<typ
 function getRasterQualityProfile(width?: number) {
   const compact = width !== undefined && width <= 800
   return {
-    avifQuality: compact ? 54 : 62,
-    sharpAvifQuality: compact ? 52 : 62,
+    avifQuality: compact ? 64 : 74,
+    sharpAvifQuality: compact ? 62 : 72,
     avifSpeed: compact ? 5 : 6,
-    webpQuality: compact ? 76 : 82,
-    jpegQuality: compact ? 80 : 86,
+    webpQuality: compact ? 82 : 88,
+    jpegQuality: compact ? 84 : 90,
   }
 }
 

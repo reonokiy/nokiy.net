@@ -18,7 +18,7 @@ export async function processImageBufferToMedia(params: {
   const pipeline = sharp(buf).rotate()
   const webpBuf = await pipeline
     .resize({ width: 2000, withoutEnlargement: true })
-    .webp({ quality: 84 })
+    .webp({ quality: 88 })
     .toBuffer()
 
   const [meta, placeholder, webpBlob] = await Promise.all([

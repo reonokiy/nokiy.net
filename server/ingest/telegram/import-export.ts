@@ -221,6 +221,12 @@ export async function importTelegramExportToPds(deps: {
   const groupedEntries = groupExportAlbumMessages(messagePosts)
 
   const existingRecords = await deps.pdsReader.listAllRecords<unknown>(deps.mainDid, NOTE_COLLECTION)
+  const existingByRkey = new Map<string, ReturnType<typeof noteRecordCodec.parseCurrent>>()
+  for (const rec of existingRecords) {
+    const parsedExisting = noteRecordCodec.safeParse(rec.value)
+    if (parsedExisting.success)
+      existingByRkey.set(rec.rkey, parsedExisting.data)
+  }
   const existingRkeys = new Set(existingRecords.map(r => r.rkey))
 
   let notesImported = 0
@@ -290,8 +296,8 @@ export async function importTelegramExportToPds(deps: {
                 attachments.push({
                   kind: 'video',
                   blob,
-                  ...(member.width && member.height ? { dimensions: { width: member.width, height: member.height } } : {}),
-                  ...(member.duration_seconds !== undefined ? { durationSec: member.duration_seconds } : {}),
+                  ...(member.width && member.height ? { dimensions: { width: Math.round(member.width), height: Math.round(member.height) } } : {}),
+                  ...(member.duration_seconds !== undefined ? { durationSec: Math.round(member.duration_seconds) } : {}),
                   fileName,
                   fileUniqueId: uniqueId,
                 })
@@ -300,7 +306,7 @@ export async function importTelegramExportToPds(deps: {
                 attachments.push({
                   kind: 'audio',
                   blob,
-                  ...(member.duration_seconds !== undefined ? { durationSec: member.duration_seconds } : {}),
+                  ...(member.duration_seconds !== undefined ? { durationSec: Math.round(member.duration_seconds) } : {}),
                   fileName,
                   fileUniqueId: uniqueId,
                 })
@@ -347,6 +353,7 @@ export async function importTelegramExportToPds(deps: {
 
       const publicUrl = buildTelegramPublicUrl(deps.channelUsername, msg.id)
 
+      const existingRecord = existingByRkey.get(rkey)
       const record = noteRecordCodec.parseCurrent({
         $type: NOTE_COLLECTION,
         schemaVersion: CURRENT_PDS_SCHEMA_VERSION,
@@ -354,7 +361,7 @@ export async function importTelegramExportToPds(deps: {
         ...(excerpt ? { excerpt } : {}),
         lang: /[\u4E00-\u9FFF]/.test(markdown) ? 'zh' : 'en',
         tags,
-        hidden: false,
+        hidden: existingRecord?.hidden ?? false,
         ...(attachments.length ? { attachments } : {}),
         ...(msg.reply_to_message_id
           ? {
@@ -381,6 +388,7 @@ export async function importTelegramExportToPds(deps: {
           ...(publicUrl ? { url: publicUrl } : {}),
           ...(msg.edited_unixtime ? { editedAt: updatedAt } : {}),
         },
+        ...(existingRecord?.syndication ? { syndication: existingRecord.syndication } : {}),
         createdAt,
         updatedAt,
       })
