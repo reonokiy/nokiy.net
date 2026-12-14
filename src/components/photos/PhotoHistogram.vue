@@ -111,8 +111,8 @@ onUnmounted(() => {
   <div
     v-if="!hasError"
     ref="containerRef"
-    class="relative w-full overflow-hidden rounded-md border border-solid"
-    :class="[heightClass, effectiveDark ? 'border-white/8' : 'border-zinc-900/8']"
+    class="relative w-full overflow-hidden rounded"
+    :class="heightClass"
   >
     <div
       v-if="isLoading"

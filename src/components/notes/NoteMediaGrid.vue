@@ -77,7 +77,7 @@ onMounted(() => {
     <!-- Images Grid -->
     <div
       v-if="images.length === 1"
-      class="photos relative isolate inline-flex max-w-full overflow-hidden rounded-md align-top cursor-zoom-in"
+      class="photos relative isolate inline-flex max-w-full overflow-hidden rounded-sm align-top cursor-zoom-in"
       @click.stop.prevent="openLightbox(0)"
     >
       <div
@@ -88,7 +88,7 @@ onMounted(() => {
       />
       <AdaptivePhoto
         :src="images[0]!.url"
-        :blob-width="800"
+        :blob-width="1200"
         :lossless="false"
         :alt="images[0]!.alt || 'Note image'"
         :width="images[0]!.width"
@@ -120,7 +120,7 @@ onMounted(() => {
         />
         <AdaptivePhoto
           :src="img.url"
-          :blob-width="images.length <= 2 ? 800 : 400"
+          :blob-width="images.length <= 2 ? 1200 : 800"
           :lossless="false"
           :alt="img.alt || `Image ${idx + 1}`"
           :width="img.width"
@@ -166,7 +166,7 @@ onMounted(() => {
         :href="file.url"
         target="_blank"
         rel="noopener noreferrer"
-        class="note-file-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-zinc-200/80 dark:border-zinc-800/80 hover:border-zinc-400 dark:hover:border-zinc-600 text-xs text-[var(--fg)] no-underline! transition-colors"
+        class="note-file-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm border border-zinc-200/80 dark:border-zinc-800/80 hover:border-zinc-400 dark:hover:border-zinc-600 text-xs text-[var(--fg)] no-underline! transition-colors"
       >
         <IconAttachment class="inline-block w-[1.1em] h-[1.1em] op65" aria-hidden="true" />
         <span>{{ file.fileName || 'attachment' }}</span>
@@ -203,7 +203,7 @@ onMounted(() => {
 
         <AdaptivePhoto
           :src="activeLightbox.originalUrl || activeLightbox.url"
-          :blob-width="1600"
+          :blob-width="2400"
           :lossless="false"
           :alt="activeLightbox.alt || 'Image preview'"
           :width="activeLightbox.width"

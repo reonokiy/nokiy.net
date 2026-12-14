@@ -192,11 +192,11 @@ function postTitleStyle(path: string) {
                 </time>
                 <span
                   v-if="item.note.forwarded || item.note.forwardedFrom"
-                  text-xs op50 ws-nowrap inline-flex items-center gap-1
+                  text-xs op50 ws-nowrap inline-flex items-center gap-1 min-w-0 max-w-full
                   :title="item.note.forwardedFrom ? `Forwarded from ${item.note.forwardedFrom}` : 'Forwarded'"
                 >
                   <IconForward class="inline-block w-[1.05em] h-[1.05em] shrink-0" aria-hidden="true" />
-                  <span class="max-w-36 truncate">{{ item.note.forwardedFrom || 'Forwarded' }}</span>
+                  <span class="min-w-0 max-w-36 truncate">{{ item.note.forwardedFrom || 'Forwarded' }}</span>
                 </span>
                 <span
                   v-if="noteMediaHint(item.note)"

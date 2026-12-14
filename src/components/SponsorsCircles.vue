@@ -54,7 +54,7 @@ onMounted(() => {
           top: `${c.position.y - c.radius}px`,
           zIndex: lastHovered.indexOf(c.id) + 1,
         }"
-        class="transition-all duration-500 rounded-1/2 of-hidden absolute hover:shadow-lg"
+        class="transition-all duration-500 rounded-1/2 of-hidden absolute"
         :class="[
           c.org ? 'hover:rounded-xl' : '',
           c.radius < 10

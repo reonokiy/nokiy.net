@@ -146,14 +146,14 @@ export default defineConfig({
     presetWebFonts({
       fonts: {
         sans: [
-          { name: 'Inter', italic: true },
+          { name: 'Inter', weights: ['400', '500', '600', '700', '800'], italic: true },
           { name: 'PingFang SC', provider: 'none' },
           { name: 'Microsoft YaHei', provider: 'none' },
           { name: 'Noto Sans SC', provider: 'none' },
           { name: 'Noto Sans JP', provider: 'none' },
         ],
         mono: [
-          'DM Mono',
+          { name: 'DM Mono', weights: ['400', '500'], italic: true },
           { name: 'PingFang SC', provider: 'none' },
           { name: 'Microsoft YaHei', provider: 'none' },
           { name: 'Noto Sans SC', provider: 'none' },
@@ -161,7 +161,10 @@ export default defineConfig({
         ],
         condensed: 'Roboto Condensed',
         wisper: 'Bad Script',
-        jp: 'Noto Sans JP',
+        jp: {
+          name: 'Noto Sans JP',
+          weights: ['400', '500', '600', '700', '800'],
+        },
         sc: {
           name: 'Noto Sans SC',
           weights: ['400', '500', '600', '700', '800'],

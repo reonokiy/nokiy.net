@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router'
-import IconRss from '~icons/ri/rss-line'
 
 const route = useRoute()
+const navRef = ref<HTMLElement | null>(null)
 
 const navItems = [
   { label: 'All', to: '/' },
@@ -17,44 +17,63 @@ function isActive(to: string): boolean {
   return normalizedPath.value === to
 }
 
-const rssHref = computed(() => {
-  if (isActive('/posts'))
-    return '/feed.xml'
-  if (isActive('/notes'))
-    return '/notes/feed.xml'
-  return undefined
-})
-
 const inactiveStyle = 'opacity-20 hover:opacity-50'
 const activeStyle = 'opacity-100'
+
+function scrollActiveIntoView() {
+  const nav = navRef.value
+  if (!nav || nav.scrollWidth <= nav.clientWidth)
+    return
+  const active = nav.querySelector<HTMLElement>('[aria-current="page"]')
+  if (!active)
+    return
+  const navRect = nav.getBoundingClientRect()
+  const activeRect = active.getBoundingClientRect()
+  if (activeRect.right > navRect.right)
+    nav.scrollLeft += activeRect.right - navRect.right
+  else if (activeRect.left < navRect.left)
+    nav.scrollLeft -= navRect.left - activeRect.left
+}
+
+onMounted(() => {
+  scrollActiveIntoView()
+})
+
+watch(normalizedPath, async () => {
+  await nextTick()
+  scrollActiveIntoView()
+})
 </script>
 
 <template>
   <div class="prose m-auto mb-8 select-none animate-none! op100!">
-    <div class="mb-0 flex flex-wrap items-baseline justify-between gap-4">
-      <nav aria-label="Section navigation" class="section-nav flex flex-wrap items-baseline gap-x-5 gap-y-1 text-3xl">
-        <NuxtLink
-          v-for="item in navItems"
-          :key="item.to"
-          :to="item.to"
-          :aria-current="isActive(item.to) ? 'page' : undefined"
-          class="border-none! border-b-0! hover:border-b-0! no-underline! text-[var(--fg-deeper)] transition-opacity"
-          :class="isActive(item.to) ? activeStyle : inactiveStyle"
-        >
-          {{ item.label }}
-        </NuxtLink>
-      </nav>
-
-      <a
-        v-if="rssHref"
-        :href="rssHref"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="inline-flex items-center gap-1 text-sm op45 hover:op90 text-inherit no-underline! border-b-0! transition-opacity"
+    <nav
+      ref="navRef"
+      aria-label="Section navigation"
+      class="section-nav flex flex-nowrap items-baseline gap-x-5 overflow-x-auto overflow-y-hidden text-3xl"
+    >
+      <NuxtLink
+        v-for="item in navItems"
+        :key="item.to"
+        :to="item.to"
+        :aria-current="isActive(item.to) ? 'page' : undefined"
+        class="shrink-0 whitespace-nowrap border-none! border-b-0! hover:border-b-0! no-underline! text-[var(--fg-deeper)] transition-opacity"
+        :class="isActive(item.to) ? activeStyle : inactiveStyle"
       >
-        <IconRss class="inline-block w-[1.1em] h-[1.1em]" aria-hidden="true" />
-        <span>RSS</span>
-      </a>
-    </div>
+        {{ item.label }}
+      </NuxtLink>
+    </nav>
   </div>
 </template>
+
+<style scoped>
+.section-nav {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.section-nav::-webkit-scrollbar {
+  display: none;
+}
+</style>

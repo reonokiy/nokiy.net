@@ -302,7 +302,7 @@ onUnmounted(() => {
       role="button"
       tabindex="0"
       aria-label="Select photos to upload"
-      class="rounded-md border border-dashed px-4 py-8 text-center transition-colors select-none"
+      class="rounded-sm border border-dashed px-4 py-8 text-center transition-colors select-none"
       :class="[
         uploading
           ? 'opacity-50 cursor-not-allowed border-zinc-200 dark:border-zinc-800'
@@ -327,14 +327,14 @@ onUnmounted(() => {
       </p>
     </div>
 
-    <div v-if="queue.length" class="space-y-2.5">
+    <div v-if="queue.length" class="space-y-3">
       <div
         v-for="item in queue"
         :key="item.id"
         data-upload-item
-        class="flex items-center gap-3.5 rounded-md border border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-500/[0.02] dark:bg-zinc-400/[0.03] p-3 text-sm overflow-hidden"
+        class="flex items-center gap-3.5 rounded bg-zinc-500/[0.06] p-3 text-sm overflow-hidden"
       >
-        <div class="w-16 h-16 rounded-md overflow-hidden shrink-0 bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center">
+        <div class="w-16 h-16 rounded-sm overflow-hidden shrink-0 bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center">
           <img
             v-if="!item.previewFailed"
             :src="item.previewUrl"
@@ -430,7 +430,7 @@ onUnmounted(() => {
           maxlength="1000"
           :disabled="uploading"
           placeholder="Describe this photo..."
-          class="w-full rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/40 px-3 py-2 text-sm font-sans text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:border-zinc-500 dark:focus:border-zinc-400 focus:ring-2 focus:ring-zinc-500/15 outline-none resize-y transition-colors"
+          class="w-full rounded border-0 bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus:bg-zinc-500/[0.12] px-3 py-2 text-sm font-sans text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none resize-y transition-colors"
         />
       </div>
 
@@ -509,7 +509,7 @@ onUnmounted(() => {
     <div
       v-if="errorBanner"
       role="alert"
-      class="rounded-md border border-red-300/70 dark:border-red-900/70 bg-red-50/70 dark:bg-red-950/30 px-3 py-2 text-xs text-red-700 dark:text-red-300 flex items-start gap-2"
+      class="rounded bg-red-500/[0.08] px-3 py-2 text-xs text-red-700 dark:text-red-300 flex items-start gap-2"
     >
       <IconAlert class="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
       <span>{{ errorBanner }}</span>
@@ -518,7 +518,7 @@ onUnmounted(() => {
     <div
       v-if="uploadedPhotos.length && !uploading"
       role="status"
-      class="rounded-md border border-emerald-300/60 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/25 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300 flex flex-wrap items-center justify-between gap-2"
+      class="rounded bg-emerald-500/[0.08] px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300 flex flex-wrap items-center justify-between gap-2"
     >
       <span class="inline-flex items-center gap-1.5 font-medium">
         <IconCheck class="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -569,14 +569,14 @@ onUnmounted(() => {
       <div class="flex items-center gap-2.5">
         <NuxtLink
           to="/admin/photos"
-          class="px-3 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-transparent text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600 no-underline transition-colors"
+          class="px-3 py-1.5 rounded-sm border border-zinc-200 dark:border-zinc-800 bg-transparent text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600 no-underline transition-colors"
         >
           Back to library
         </NuxtLink>
         <button
           type="submit"
           :disabled="uploading || pendingCount === 0"
-          class="px-3.5 py-1.5 rounded-md border border-zinc-800 dark:border-zinc-200 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+          class="px-3.5 py-1.5 rounded-sm border border-zinc-800 dark:border-zinc-200 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <IconLoader v-if="uploading" class="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
           <span>{{ uploading ? 'Uploading...' : (hasOnlyPendingFailed ? 'Retry upload' : 'Upload') }}</span>

@@ -92,16 +92,16 @@ async function handleBskySubmit(text: string) {
         </span>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
-        <div role="tablist" aria-label="Comment mode" class="inline-flex items-center gap-1">
+      <div class="flex flex-wrap items-center gap-3">
+        <div role="tablist" aria-label="Comment mode" class="inline-flex items-center gap-3">
           <button
             type="button"
             role="tab"
             :aria-selected="activeTab === 'anonymous'"
-            class="px-2 py-0.5 rounded text-xs border-0 transition cursor-pointer"
+            class="p-0 text-xs bg-transparent border-0 transition-opacity cursor-pointer"
             :class="activeTab === 'anonymous'
-              ? 'bg-zinc:15 text-[var(--fg-deeper)] op100 font-medium'
-              : 'bg-transparent text-[var(--fg)] op50 hover:op95 hover:bg-zinc:10'"
+              ? 'text-[var(--fg-deeper)] op100 font-medium'
+              : 'text-[var(--fg)] op35 hover:op80'"
             @click="setTab('anonymous')"
           >
             Anonymous
@@ -110,10 +110,10 @@ async function handleBskySubmit(text: string) {
             type="button"
             role="tab"
             :aria-selected="activeTab === 'bsky'"
-            class="px-2 py-0.5 rounded text-xs border-0 transition cursor-pointer"
+            class="p-0 text-xs bg-transparent border-0 transition-opacity cursor-pointer"
             :class="activeTab === 'bsky'
-              ? 'bg-zinc:15 text-[var(--fg-deeper)] op100 font-medium'
-              : 'bg-transparent text-[var(--fg)] op50 hover:op95 hover:bg-zinc:10'"
+              ? 'text-[var(--fg-deeper)] op100 font-medium'
+              : 'text-[var(--fg)] op35 hover:op80'"
             @click="setTab('bsky')"
           >
             Bluesky
@@ -137,7 +137,7 @@ async function handleBskySubmit(text: string) {
     <!-- Reply-to Banner -->
     <div
       v-if="replyingTo"
-      class="mb-3 px-3 py-2 rounded-md bg-zinc-500/[0.06] dark:bg-zinc-400/[0.08] text-xs sm:text-sm text-[var(--fg)] flex items-center justify-between gap-3"
+      class="mb-3 px-3 py-2 rounded bg-zinc-500/[0.07] text-xs sm:text-sm text-[var(--fg)] flex items-center justify-between gap-3"
     >
       <span class="truncate">
         <span class="op55">Replying to </span>

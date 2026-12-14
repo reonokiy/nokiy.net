@@ -15,6 +15,8 @@ The codebase is organized in four layers:
 
 ## Frontend Views
 
+See [`docs/design-system.md`](./docs/design-system.md) for the UI design specification (strictly flat / planar design language; any UI change must follow and dynamically maintain that document).
+
 - **`/` (Mixed Timeline)**: Chronological stream merging articles (`post`), daily notes (`note`), and photography (`photo`), with instant `all / posts / notes / photos` filtering.
 - **`/notes` & `/notes/[rkey]`**: Dedicated notes stream with `#tag` filtering, lightbox/video/audio media gallery, clickable spoilers, RSS (`/notes/feed.xml`), and unified anonymous/Bluesky comments.
 - **`/posts` & `/photos`**: Dedicated blog writing & photography gallery views (100% public, zero admin controls or auth checks so public pages stay CDN-cacheable).

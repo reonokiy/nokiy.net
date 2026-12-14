@@ -285,7 +285,7 @@ onUnmounted(() => {
 <template>
   <div
     ref="containerRef"
-    class="relative flex items-center h-9 w-full rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/40 focus-within:border-zinc-500 dark:focus-within:border-zinc-400 focus-within:ring-2 focus-within:ring-zinc-500/15 transition-colors"
+    class="relative flex items-center h-9 w-full rounded border-0 bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus-within:bg-zinc-500/[0.12] transition-colors"
     :class="disabled ? 'opacity-60 cursor-not-allowed' : ''"
   >
     <IconLens
@@ -345,7 +345,7 @@ onUnmounted(() => {
           ref="menuRef"
           role="listbox"
           :style="menuStyle"
-          class="rounded-md border border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-[#0c0c0e]/95 backdrop-blur-md shadow-lg shadow-black/8 dark:shadow-black/50 p-1 max-h-64 overflow-y-auto font-sans"
+          class="rounded bg-[#f4f4f5] dark:bg-[#141416] p-1 max-h-64 overflow-y-auto font-sans"
         >
           <div
             v-if="loading && options.length === 0"
@@ -365,14 +365,14 @@ onUnmounted(() => {
             <div
               v-else-if="item.kind === 'existing' && (idx === 0 || options[idx - 1]?.kind !== 'existing')"
               class="px-2.5 pt-1.5 pb-0.5 text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500"
-              :class="idx > 0 ? 'mt-1 border-t border-zinc-200/70 dark:border-zinc-800/70' : ''"
+              :class="idx > 0 ? 'mt-1.5' : ''"
             >
               Previously used
             </div>
             <div
               v-else-if="item.kind === 'catalog' && (idx === 0 || options[idx - 1]?.kind !== 'catalog')"
               class="px-2.5 pt-1.5 pb-0.5 text-[10px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500"
-              :class="idx > 0 ? 'mt-1 border-t border-zinc-200/70 dark:border-zinc-800/70' : ''"
+              :class="idx > 0 ? 'mt-1.5' : ''"
             >
               {{ catalogSectionLabel }}
             </div>
@@ -451,6 +451,6 @@ onUnmounted(() => {
 .ui-popover-enter-from,
 .ui-popover-leave-to {
   opacity: 0;
-  transform: translate3d(0, -4px, 0) scale(0.97);
+  transform: translate3d(0, -3px, 0);
 }
 </style>

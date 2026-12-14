@@ -357,7 +357,7 @@ onUnmounted(() => {
       <div class="flex flex-wrap items-center gap-2">
         <NuxtLink
           :to="getPhotoPath(photo)"
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600 hover:text-zinc-900 dark:hover:text-zinc-100 no-underline transition-colors"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600 hover:text-zinc-900 dark:hover:text-zinc-100 no-underline transition-colors"
         >
           <IconExternalLink class="w-3.5 h-3.5" aria-hidden="true" />
           <span>View public</span>
@@ -367,7 +367,7 @@ onUnmounted(() => {
           :href="photo.originalUrl"
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600 hover:text-zinc-900 dark:hover:text-zinc-100 no-underline transition-colors"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600 hover:text-zinc-900 dark:hover:text-zinc-100 no-underline transition-colors"
         >
           <IconImage class="w-3.5 h-3.5" aria-hidden="true" />
           <span>Original</span>
@@ -377,7 +377,7 @@ onUnmounted(() => {
           :href="bskyUrl"
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600 hover:text-zinc-900 dark:hover:text-zinc-100 no-underline transition-colors"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600 hover:text-zinc-900 dark:hover:text-zinc-100 no-underline transition-colors"
         >
           <IconBluesky class="w-3.5 h-3.5" aria-hidden="true" />
           <span>Bluesky</span>
@@ -398,7 +398,7 @@ onUnmounted(() => {
             maxlength="1000"
             :disabled="saving || deleting"
             placeholder="Describe this photo..."
-            class="w-full rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/40 px-3 py-2 text-sm font-sans text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:border-zinc-500 dark:focus:border-zinc-400 focus:ring-2 focus:ring-zinc-500/15 outline-none resize-y transition-colors"
+            class="w-full rounded border-0 bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus:bg-zinc-500/[0.12] px-3 py-2 text-sm font-sans text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none resize-y transition-colors"
           />
         </div>
 
@@ -551,7 +551,7 @@ onUnmounted(() => {
       <div
         v-if="errorMessage"
         role="alert"
-        class="rounded-md border border-red-300/70 dark:border-red-900/70 bg-red-50/70 dark:bg-red-950/30 px-3 py-2 text-xs text-red-700 dark:text-red-300 flex items-start gap-2"
+        class="rounded bg-red-500/[0.08] px-3 py-2 text-xs text-red-700 dark:text-red-300 flex items-start gap-2"
       >
         <IconAlert class="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
         <span>{{ errorMessage }}</span>
@@ -609,7 +609,7 @@ onUnmounted(() => {
           <button
             type="submit"
             :disabled="saving || deleting"
-            class="min-w-[6.75rem] justify-center px-3.5 py-1.5 rounded-md border border-zinc-800 dark:border-zinc-200 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-medium font-sans inline-flex items-center gap-1.5 cursor-pointer hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+            class="min-w-[6.75rem] justify-center px-3.5 py-1.5 rounded-sm border border-zinc-800 dark:border-zinc-200 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-medium font-sans inline-flex items-center gap-1.5 cursor-pointer hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <IconLoader v-if="saving" class="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
             <span>{{ saving ? 'Saving...' : 'Save changes' }}</span>

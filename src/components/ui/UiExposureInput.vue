@@ -583,11 +583,9 @@ onUnmounted(() => {
 <template>
   <div
     ref="containerRef"
-    class="group relative flex items-stretch h-9 w-full rounded-md border bg-zinc-50/40 dark:bg-zinc-900/40 focus-within:border-zinc-500 dark:focus-within:border-zinc-400 focus-within:ring-2 focus-within:ring-zinc-500/15 transition-colors overflow-hidden"
+    class="group relative flex items-stretch h-9 w-full rounded border-0 bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus-within:bg-zinc-500/[0.12] transition-colors overflow-hidden"
     :class="[
-      open
-        ? 'border-zinc-400 dark:border-zinc-500 overscroll-contain'
-        : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700',
+      open ? 'bg-zinc-500/[0.12] overscroll-contain' : '',
       disabled ? 'opacity-55 cursor-not-allowed' : '',
     ]"
   >
@@ -668,7 +666,7 @@ onUnmounted(() => {
           role="dialog"
           :aria-label="`${adornment.title} dial`"
           :style="menuStyle"
-          class="rounded-lg border border-zinc-200/90 dark:border-zinc-800 bg-white/95 dark:bg-[#0c0c0e]/95 backdrop-blur-md shadow-lg shadow-black/8 dark:shadow-black/55 font-sans select-none overflow-hidden overscroll-contain"
+          class="rounded bg-[#f4f4f5] dark:bg-[#141416] font-sans select-none overflow-hidden overscroll-contain"
           @mousedown.prevent
         >
           <!-- Compact readout & controls bar -->
@@ -743,7 +741,7 @@ onUnmounted(() => {
               class="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 z-2 flex flex-col items-center"
             >
               <span class="w-0 h-0 border-l-[3.5px] border-r-[3.5px] border-t-[4px] border-l-transparent border-r-transparent border-t-amber-600 dark:border-t-amber-400" />
-              <span class="w-[1.5px] h-4.5 rounded-full bg-amber-600 dark:bg-amber-400 shadow-[0_0_6px_rgba(245,158,11,0.35)]" />
+              <span class="w-[1.5px] h-4.5 rounded-full bg-amber-600 dark:bg-amber-400" />
             </div>
 
             <!-- Translating tick track anchored at center -->
@@ -829,12 +827,12 @@ onUnmounted(() => {
 .ui-dial-down-enter-from,
 .ui-dial-down-leave-to {
   opacity: 0;
-  transform: translate3d(0, -6px, 0) scale(0.97);
+  transform: translate3d(0, -4px, 0);
 }
 
 .ui-dial-up-enter-from,
 .ui-dial-up-leave-to {
   opacity: 0;
-  transform: translate3d(0, 6px, 0) scale(0.97);
+  transform: translate3d(0, 4px, 0);
 }
 </style>

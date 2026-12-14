@@ -198,28 +198,29 @@ function handleBodyKeydown(event: KeyboardEvent) {
   >
     <!-- Standalone header -->
     <template v-if="standalone">
-      <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm min-h-5">
-        <time :datetime="note.createdAt" :title="note.createdAt" class="tabular-nums op50">{{ formattedDate }}</time>
+      <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm min-h-5 min-w-0">
+        <time :datetime="note.createdAt" :title="note.createdAt" class="tabular-nums op50 shrink-0 whitespace-nowrap">{{ formattedDate }}</time>
 
         <span
           v-if="note.forwarded || note.forwardedFrom"
-          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-500/10 dark:bg-zinc-400/12 text-xs leading-tight text-zinc-600 dark:text-zinc-300 max-w-full"
+          class="inline-flex items-center gap-1 min-w-0 max-w-full overflow-hidden px-1.5 py-0.5 rounded bg-zinc-500/10 dark:bg-zinc-400/12 text-xs leading-tight text-zinc-600 dark:text-zinc-300"
+          :title="note.forwardedFrom ? `Forwarded from ${note.forwardedFrom}` : 'Forwarded'"
         >
           <IconForward class="inline-block w-[1.05em] h-[1.05em] shrink-0 op80" aria-hidden="true" />
           <template v-if="note.forwardedFrom">
-            <span class="op70 shrink-0">Forwarded from</span>
+            <span class="op70 shrink-0 whitespace-nowrap">Forwarded from</span>
             <a
               v-if="note.forwardedFromUrl"
               :href="note.forwardedFromUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="truncate font-medium text-inherit hover:underline underline-offset-3 no-underline! border-b-0!"
+              class="min-w-0 truncate font-medium text-inherit hover:underline underline-offset-3 no-underline! border-b-0!"
             >
               {{ note.forwardedFrom }}
             </a>
-            <span v-else class="truncate font-medium">{{ note.forwardedFrom }}</span>
+            <span v-else class="min-w-0 truncate font-medium">{{ note.forwardedFrom }}</span>
           </template>
-          <span v-else class="font-medium">Forwarded</span>
+          <span v-else class="font-medium whitespace-nowrap">Forwarded</span>
         </span>
 
         <a
@@ -227,7 +228,7 @@ function handleBodyKeydown(event: KeyboardEvent) {
           :href="note.externalUrl"
           target="_blank"
           rel="noopener noreferrer"
-          class="ml-auto inline-flex items-center gap-1 text-inherit op50 hover:op100 no-underline border-b-0! transition-opacity"
+          class="ml-auto shrink-0 whitespace-nowrap inline-flex items-center gap-1 text-inherit op50 hover:op100 no-underline border-b-0! transition-opacity"
         >
           <IconTelegram v-if="isTelegramExternal" class="inline-block w-[1.1em] h-[1.1em]" aria-hidden="true" />
           <IconArrowUpRight v-else class="inline-block w-[1.1em] h-[1.1em]" aria-hidden="true" />
@@ -251,7 +252,7 @@ function handleBodyKeydown(event: KeyboardEvent) {
           img-class="no-preview w-7! h-7! rounded-[3px] object-cover shrink-0 m-0!"
         />
         <IconReply v-else class="w-3.5 h-3.5 shrink-0 op75" aria-hidden="true" />
-        <span class="truncate">{{ replyPreviewText }}</span>
+        <span class="min-w-0 truncate">{{ replyPreviewText }}</span>
       </NuxtLink>
 
       <div
@@ -313,29 +314,30 @@ function handleBodyKeydown(event: KeyboardEvent) {
       <div class="relative min-w-0">
         <div
           v-if="hasListTopMeta"
-          class="mb-1.5 min-h-[1.375rem] flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs"
+          class="mb-1.5 min-h-[1.375rem] flex items-center gap-x-2.5 text-xs min-w-0"
         >
-          <span v-if="showKindBadge" class="text-[var(--fg)] op45 whitespace-nowrap">Note</span>
+          <span v-if="showKindBadge" class="text-[var(--fg)] op45 whitespace-nowrap shrink-0">Note</span>
 
           <span
             v-if="note.forwarded || note.forwardedFrom"
-            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-500/10 dark:bg-zinc-400/12 text-[11px] leading-tight text-zinc-600 dark:text-zinc-300 max-w-full"
+            class="inline-flex items-center gap-1 min-w-0 max-w-full overflow-hidden px-1.5 py-0.5 rounded bg-zinc-500/10 dark:bg-zinc-400/12 text-[11px] leading-tight text-zinc-600 dark:text-zinc-300"
+            :title="note.forwardedFrom ? `Forwarded from ${note.forwardedFrom}` : 'Forwarded'"
           >
             <IconForward class="inline-block w-[1.05em] h-[1.05em] shrink-0 op80" aria-hidden="true" />
             <template v-if="note.forwardedFrom">
-              <span class="op70 shrink-0">Forwarded from</span>
+              <span class="op70 shrink-0 whitespace-nowrap">Forwarded from</span>
               <a
                 v-if="note.forwardedFromUrl"
                 :href="note.forwardedFromUrl"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="truncate font-medium text-inherit hover:underline underline-offset-3 no-underline! border-b-0!"
+                class="min-w-0 truncate font-medium text-inherit hover:underline underline-offset-3 no-underline! border-b-0!"
               >
                 {{ note.forwardedFrom }}
               </a>
-              <span v-else class="truncate font-medium">{{ note.forwardedFrom }}</span>
+              <span v-else class="min-w-0 truncate font-medium">{{ note.forwardedFrom }}</span>
             </template>
-            <span v-else class="font-medium">Forwarded</span>
+            <span v-else class="font-medium whitespace-nowrap">Forwarded</span>
           </span>
 
           <a
@@ -345,7 +347,7 @@ function handleBodyKeydown(event: KeyboardEvent) {
             rel="noopener noreferrer"
             :title="isTelegramExternal ? 'View on Telegram' : 'View original'"
             :aria-label="isTelegramExternal ? 'View on Telegram' : 'Original link'"
-            class="ml-auto inline-flex items-center text-[var(--fg)] op30 group-hover/note:op70 hover:op100! no-underline border-b-0! transition-opacity"
+            class="ml-auto shrink-0 inline-flex items-center text-[var(--fg)] op30 group-hover/note:op70 hover:op100! no-underline border-b-0! transition-opacity"
           >
             <IconTelegram v-if="isTelegramExternal" class="inline-block w-[1.15em] h-[1.15em]" aria-hidden="true" />
             <IconArrowUpRight v-else class="inline-block w-[1.2em] h-[1.2em]" aria-hidden="true" />
@@ -386,7 +388,7 @@ function handleBodyKeydown(event: KeyboardEvent) {
             img-class="no-preview w-5! h-5! rounded-[3px] object-cover shrink-0 m-0!"
           />
           <IconReply v-else class="w-3.5 h-3.5 shrink-0 op75" aria-hidden="true" />
-          <span class="truncate">{{ replyPreviewText }}</span>
+          <span class="min-w-0 truncate">{{ replyPreviewText }}</span>
         </NuxtLink>
 
         <div
@@ -445,7 +447,7 @@ function handleBodyKeydown(event: KeyboardEvent) {
             rel="noopener noreferrer"
             :title="isTelegramExternal ? 'View on Telegram' : 'View original'"
             :aria-label="isTelegramExternal ? 'View on Telegram' : 'Original link'"
-            class="ml-auto inline-flex items-center text-inherit hover:op100 no-underline border-b-0! transition-opacity"
+            class="ml-auto shrink-0 inline-flex items-center text-inherit hover:op100 no-underline border-b-0! transition-opacity"
             :class="active ? 'op70' : 'op60 group-hover/note:op100'"
           >
             <IconTelegram v-if="isTelegramExternal" class="inline-block w-[1.15em] h-[1.15em]" aria-hidden="true" />

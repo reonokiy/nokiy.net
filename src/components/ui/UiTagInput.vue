@@ -340,7 +340,7 @@ defineExpose({
 <template>
   <div
     ref="containerRef"
-    class="min-h-9 w-full rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/40 px-2 py-1 flex flex-wrap items-center gap-1.5 font-sans transition-colors focus-within:border-zinc-500 dark:focus-within:border-zinc-400 focus-within:ring-2 focus-within:ring-zinc-500/15"
+    class="min-h-9 w-full rounded border-0 bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus-within:bg-zinc-500/[0.12] px-2 py-1 flex flex-wrap items-center gap-1.5 font-sans transition-colors"
     :class="disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-text'"
     @click="focusInput"
   >
@@ -399,7 +399,7 @@ defineExpose({
           ref="menuRef"
           role="listbox"
           :style="menuStyle"
-          class="rounded-md border border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-[#0c0c0e]/95 backdrop-blur-md shadow-lg shadow-black/8 dark:shadow-black/50 p-1 max-h-60 overflow-y-auto font-sans"
+          class="rounded bg-[#f4f4f5] dark:bg-[#141416] p-1 max-h-60 overflow-y-auto font-sans"
         >
           <button
             v-for="(item, idx) in menuItems"
@@ -460,6 +460,6 @@ defineExpose({
 .ui-popover-enter-from,
 .ui-popover-leave-to {
   opacity: 0;
-  transform: translate3d(0, -4px, 0) scale(0.97);
+  transform: translate3d(0, -3px, 0);
 }
 </style>

@@ -37,11 +37,11 @@ function toggle() {
       :aria-checked="modelValue"
       :aria-labelledby="label ? labelId : undefined"
       :disabled="disabled"
-      class="mt-0.5 p-0 w-4 h-4 rounded-[4px] shrink-0 flex items-center justify-center border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-zinc-500/30"
+      class="mt-0.5 p-0 w-4 h-4 rounded-sm shrink-0 flex items-center justify-center border transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500"
       :class="[
         modelValue
           ? 'bg-zinc-900 dark:bg-zinc-100 border-zinc-900 dark:border-zinc-100'
-          : 'bg-zinc-50/40 dark:bg-zinc-900/40 border-zinc-300 dark:border-zinc-700 hover:border-zinc-500 dark:hover:border-zinc-500',
+          : 'bg-transparent border-zinc-300 dark:border-zinc-700 hover:border-zinc-500 dark:hover:border-zinc-500',
         disabled ? 'cursor-not-allowed' : 'cursor-pointer',
       ]"
       @click.stop="toggle"

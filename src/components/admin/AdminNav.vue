@@ -25,14 +25,14 @@ const activeStyle = 'opacity-100'
 
 <template>
   <div data-markdown-ignore class="admin-shell mx-auto w-full max-w-[var(--prose-max-width)] text-base mb-8 select-none animate-none! op100! font-sans text-[var(--fg)]">
-    <div class="flex flex-wrap items-baseline justify-between gap-4">
-      <nav aria-label="Admin navigation" class="section-nav flex flex-wrap items-baseline gap-x-5 gap-y-1 text-3xl font-normal">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <nav aria-label="Admin navigation" class="section-nav min-w-0 flex flex-nowrap items-baseline gap-x-5 overflow-x-auto overflow-y-hidden text-3xl font-normal">
         <NuxtLink
           v-for="item in navItems"
           :key="item.id"
           :to="item.to"
           :aria-current="activeTab === item.id ? 'page' : undefined"
-          class="border-none! border-b-0! hover:border-b-0! no-underline! text-[var(--fg-deeper)] transition-opacity"
+          class="shrink-0 whitespace-nowrap border-none! border-b-0! hover:border-b-0! no-underline! text-[var(--fg-deeper)] transition-opacity"
           :class="activeTab === item.id ? activeStyle : inactiveStyle"
         >
           {{ item.label }}
@@ -58,3 +58,15 @@ const activeStyle = 'opacity-100'
     </div>
   </div>
 </template>
+
+<style scoped>
+.section-nav {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.section-nav::-webkit-scrollbar {
+  display: none;
+}
+</style>

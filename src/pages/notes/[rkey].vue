@@ -168,7 +168,7 @@ useSeoMeta({
       <div class="flex items-center gap-4">
         <button
           type="button"
-          class="px-3 py-1.5 text-sm rounded border border-zinc-300 dark:border-zinc-700 bg-transparent cursor-pointer text-inherit hover:border-zinc-500 transition"
+          class="px-3 py-1.5 text-sm rounded-sm border border-zinc-300 dark:border-zinc-700 bg-transparent cursor-pointer text-inherit hover:border-zinc-500 transition"
           @click="refresh()"
         >
           Retry
@@ -199,8 +199,8 @@ useSeoMeta({
             <div
               :aria-current="entry.role === 'current' ? 'true' : undefined"
               :class="entry.role === 'current'
-                ? (highlightCurrent ? '-mx-3.5 px-3.5 py-3 card-surface' : '')
-                : 'op55 hover:op100 transition-opacity'"
+                ? ''
+                : 'op40 hover:op100 transition-opacity'"
             >
               <NoteCard
                 :note="entry.note"
@@ -232,10 +232,12 @@ useSeoMeta({
 <style scoped>
 .note-thread-row {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr;
 }
 
 .note-thread-row-inner {
+  min-width: 0;
   min-height: 0;
 }
 

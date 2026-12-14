@@ -79,7 +79,7 @@ onUnmounted(() => {
 <template>
   <div
     class="filmstrip-container"
-    :class="tone === 'dark' ? 'bg-black/45 backdrop-blur-md border-t border-white/10' : ''"
+    :class="tone === 'dark' ? 'bg-[#050505] border-0 border-t border-solid border-white/10' : ''"
   >
     <div
       ref="scrollContainerRef"

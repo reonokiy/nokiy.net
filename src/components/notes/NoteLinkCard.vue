@@ -48,11 +48,13 @@ function updateThumbWidth() {
   const ratio = naturalRatio.value
   if (!card || !ratio)
     return
-  if (getComputedStyle(card).flexDirection !== 'row')
+  const style = getComputedStyle(card)
+  if (style.flexDirection !== 'row')
     return
 
   const cardWidth = card.clientWidth
-  const cardHeight = card.clientHeight
+  const paddingY = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom)
+  const cardHeight = card.clientHeight - (Number.isFinite(paddingY) ? paddingY : 0)
   if (cardWidth <= 0 || cardHeight <= 0)
     return
 
@@ -113,7 +115,7 @@ onUnmounted(() => {
     :href="card.url"
     target="_blank"
     rel="noopener noreferrer"
-    class="note-link-card group flex flex-col sm:flex-row sm:min-h-24 overflow-hidden card-surface no-underline!"
+    class="note-link-card group flex flex-col sm:flex-row sm:items-stretch sm:min-h-22 overflow-hidden rounded bg-zinc-500/[0.07] hover:bg-zinc-500/[0.12] no-underline! transition-colors"
   >
     <div class="min-w-0 flex-1 px-3.5 py-2.5 flex flex-col justify-center gap-1">
       <div class="flex items-center gap-1.5 text-xs text-[var(--fg)] op50">
@@ -143,7 +145,7 @@ onUnmounted(() => {
     <div
       v-if="card.thumbUrl"
       :style="thumbBoxStyle"
-      class="note-link-card-thumb relative shrink-0 bg-zinc-500/[0.06] overflow-hidden border-t sm:border-t-0 sm:border-l border-zinc-200/60 dark:border-zinc-800/60 max-h-52 sm:max-h-none sm:h-auto sm:w-[var(--thumb-w,12rem)]"
+      class="note-link-card-thumb relative shrink-0 bg-zinc-500/[0.06] overflow-hidden max-h-52 sm:max-h-none sm:h-auto sm:w-[var(--thumb-w,12rem)]"
     >
       <AdaptivePhoto
         ref="thumbPhotoRef"
@@ -153,7 +155,7 @@ onUnmounted(() => {
         :alt="card.title || hostname"
         loading="lazy"
         decoding="async"
-        img-class="no-preview block w-full h-full sm:absolute sm:inset-0 object-cover m-0! transition-transform duration-300 group-hover:scale-103"
+        img-class="no-preview block w-full h-full sm:absolute sm:inset-0 object-cover m-0!"
         @load="handleImageLoad"
       />
     </div>

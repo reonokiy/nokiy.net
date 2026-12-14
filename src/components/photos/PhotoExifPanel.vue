@@ -93,7 +93,7 @@ const hasContent = computed(() => hasMetadata.value || Boolean(thumbnailUrl.valu
   <div
     v-if="hasContent"
     data-markdown-ignore
-    class="card-surface px-4 py-3.5"
+    class="py-1"
   >
     <div
       class="grid grid-cols-1 gap-4 items-center"
@@ -168,7 +168,7 @@ const hasContent = computed(() => hasMetadata.value || Boolean(thumbnailUrl.valu
         <ClientOnly>
           <PhotoHistogram :src="thumbnailUrl" tone="auto" height-class="h-22" />
           <template #fallback>
-            <div aria-hidden="true" class="h-22 w-full rounded-md bg-zinc-500/8 dark:bg-zinc-400/8" />
+            <div aria-hidden="true" class="h-22 w-full rounded-sm bg-zinc-500/8 dark:bg-zinc-400/8" />
           </template>
         </ClientOnly>
       </div>

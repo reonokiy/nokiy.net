@@ -85,7 +85,7 @@ watch(error, (err) => {
       <div class="flex items-center gap-4">
         <button
           type="button"
-          class="px-3 py-1.5 text-xs font-medium rounded-md border border-zinc-300 dark:border-zinc-700 bg-transparent cursor-pointer text-inherit hover:border-zinc-500 transition"
+          class="px-3 py-1.5 text-xs font-medium rounded-sm border border-zinc-300 dark:border-zinc-700 bg-transparent cursor-pointer text-inherit hover:border-zinc-500 transition"
           @click="refresh()"
         >
           Retry

@@ -90,11 +90,11 @@ function onBlur(event: FocusEvent) {
 <template>
   <div>
     <div
-      class="flex items-stretch h-9 w-full rounded-md border bg-zinc-50/40 dark:bg-zinc-900/40 focus-within:ring-2 transition-colors overflow-hidden"
+      class="flex items-stretch h-9 w-full rounded border-0 transition-colors overflow-hidden"
       :class="[
         isInvalid
-          ? 'border-red-400 dark:border-red-500/80 focus-within:border-red-500 focus-within:ring-red-500/15'
-          : 'border-zinc-200 dark:border-zinc-800 focus-within:border-zinc-500 dark:focus-within:border-zinc-400 focus-within:ring-zinc-500/15',
+          ? 'bg-red-500/[0.10]'
+          : 'bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus-within:bg-zinc-500/[0.12]',
         disabled ? 'opacity-60 cursor-not-allowed' : '',
       ]"
     >

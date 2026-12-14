@@ -1,0 +1,163 @@
+# nokiy.net Design System Specification
+
+This document is the authoritative UI design specification for **nokiy.net**.
+
+> **Mandatory Compliance & Dynamic Maintenance**
+>
+> - **Before any UI change** (`src/components/**`, `src/pages/**`, `src/styles/**`, `src/app.vue`, `unocss.config.ts`), read and follow every rule in this specification.
+> - **During any UI change**, keep this document dynamically up to date in the same commit/PR whenever introducing new visual patterns, tokens, component recipes, or intentionally adjusting existing rules. Design code and this specification must never drift apart.
+
+---
+
+## 1. Core Design Language: Flat, Borderless Editorial Plane (`平面无框设计语言`)
+
+nokiy.net follows a monochrome, typographic editorial aesthetic (inspired by `antfu.me`) resting directly on a single flat page plane (`#fff` in light mode, `#050505` in dark mode) above the subtle animated `ArtDots` ambient canvas.
+
+### 1.1 Hard Invariants
+
+1. **Zero Floating Boxes (`禁止任何浮动框样式`)**: Every UI element must sit flat on the page plane. Never render floating cards, frosted glass panels, drop shadows, inset bevel highlights, gradient card surfaces, or 3D hover-lift containers.
+2. **Avoid Stacked Divider Lines (`避免堆叠分割线`)**: Do not pile horizontal rules (`border-t`, `border-b`, `border-y`, `divide-y`) or underline-styled input lines across sections, cards, and forms. Rely on **whitespace**, **typographic opacity contrast**, and **borderless flat matte tints** (the same surface vocabulary as code blocks and inline hashtags) instead of drawing lines around every block.
+
+#### Explicitly Forbidden
+
+| Category                      | Forbidden Patterns                                                                                                              | Why                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| **Shadows & Elevation**       | `box-shadow`, `shadow`, `shadow-*`, glow shadows, inset bevel highlights (`inset 0 1px 0 ...`)                                  | Creates artificial z-depth and floating elevation.            |
+| **Frosted Glass / Blur**      | `backdrop-filter`, `-webkit-backdrop-filter`, `backdrop-blur*`                                                                  | Turns panels into floating glass panes over `ArtDots`.        |
+| **Card Surfaces & Gradients** | `.card-surface` (permanently removed), `linear-gradient(...)` / `radial-gradient(...)` fills on UI cards/containers             | Breaks flatness and introduces glossy/beveled box aesthetics. |
+| **Boxed Content Wrappers**    | Wrapping notes, composers, EXIF blocks, or banners in bordered floating cards (`rounded-lg/xl/2xl` + `border` + shadow/glass)   | Creates heavy floating-box framing around editorial content.  |
+| **Stacked Divider Lines**     | Piling `border-t`/`border-b`/`border-y`/`divide-y` rules across adjacent sections, link previews, EXIF blocks, tabs, and inputs | Visual noise; turns calm editorial pages into ruled forms.    |
+| **Box-in-Box Nesting**        | Placing bordered input boxes inside an outer bordered form card                                                                 | Compounds visual clutter and floating layers.                 |
+| **Hover Lift / Scale Pops**   | `hover:scale-*` or `scale(0.97)` pop-in on containers/cards/popovers, `hover:shadow-*`                                          | Simulates physical elevation off the plane.                   |
+| **Soft Halo Focus Rings**     | `focus:ring-2`, `focus-within:ring-2`, translucent outer ring glows                                                             | Reads as ambient glow rather than flat matte interaction.     |
+
+> **Scope clarification for photography & media**:
+>
+> - A dark legibility scrim directly inside an image tile (`PhotoGrid.vue` hover caption overlay) is a photographic caption treatment, not a UI card.
+> - Full-screen media lightboxes (`PhotoViewer.vue`, `NoteMediaGrid.vue`, `src/app.vue`) use a flat solid dark canvas (`#050505` / `bg-black/90`) with **zero** `backdrop-blur`.
+> - Thin structural left quotes remain permitted strictly for semantic quotations/reply nesting (`blockquote`, `NoteCard.vue` `.note-reply-quote`, nested `CommentItem.vue` replies).
+
+#### Approved Planar Hierarchy (Use in Priority Order)
+
+1. **Whitespace & Column Rhythm**: Align content cleanly to `--prose-max-width: 65ch` with generous vertical breathing room (`mt-16`, `space-y-*`) instead of divider lines.
+2. **Typography & Opacity Steps**: Establish hierarchy and focus through ink contrast (`--fg-deeper` → `--fg-deep` → `--fg` → `--fg-light`), opacity (`op100` vs `op40`/`op35`), weight, and `tabular-nums`.
+3. **Borderless Flat Matte Tints**: For interactive hit targets and self-contained embedded blocks (form inputs, link previews, code blocks, status notices), use flat neutral matte fills with **zero borders, zero shadows, and zero blur**:
+   - Interactive fields & embedded blocks: `bg-zinc-500/[0.07]` resting → `hover:bg-zinc-500/[0.10]` → `focus:bg-zinc-500/[0.12]` (or `0.12` hover for clickable link previews).
+   - Code blocks & Mermaid figures: flat `#fafafa` (light) / `#0e0e0e` (dark).
+   - Inline code, smart links, and hashtags: flat `rgba(128, 128, 128, 0.11)` → `0.20` on hover.
+   - Primary submit actions: flat high-contrast solid ink (`bg-zinc-900 dark:bg-zinc-100`), transitioning to flat matte disabled fill (`disabled:bg-zinc-500/[0.10]`).
+
+---
+
+## 2. Foundations & Tokens
+
+### 2.1 Color System
+
+| Token / Usage                 | Light Mode                  | Dark Mode                   | Notes                                                |
+| ----------------------------- | --------------------------- | --------------------------- | ---------------------------------------------------- |
+| Page canvas (`--c-bg`)        | `#fff`                      | `#050505`                   | Single flat plane; `ArtDots` sits behind at `z--1`.  |
+| Ink — deepest (`--fg-deeper`) | `#000`                      | `#fff`                      | Primary headings, active tabs, focused values.       |
+| Ink — deep (`--fg-deep`)      | `#222`                      | `#ddd`                      | Emphasized body, titles, strong text, input values.  |
+| Ink — body (`--fg`)           | `#555`                      | `#bbb`                      | Default prose and secondary text.                    |
+| Ink — light (`--fg-light`)    | `#888`                      | `#888`                      | Muted metadata and captions.                         |
+| Flat matte surface (rest)     | `bg-zinc-500/[0.07]`        | `bg-zinc-500/[0.07]`        | Borderless inputs, link cards, reply banner.         |
+| Flat matte surface (hover)    | `bg-zinc-500/[0.10]`–`0.12` | `bg-zinc-500/[0.10]`–`0.12` | Subtle flat hover state without borders or shadows.  |
+| Flat matte surface (focus)    | `bg-zinc-500/[0.12]`        | `bg-zinc-500/[0.12]`        | Flat active/focused field state.                     |
+| Opaque popover sheet          | `#f4f4f5`                   | `#141416`                   | Solid flat contrast surface for functional overlays. |
+| Semantic — error              | `red-600` / `bg-red-500/8`  | `red-400` / `bg-red-500/8`  | Inline messages and borderless flat error notices.   |
+| Semantic — success            | `emerald-700` / `emerald/8` | `emerald-400` / `emerald/8` | Inline confirmations and borderless flat notices.    |
+| Semantic — draft / warning    | `orange-4`                  | `orange-4`                  | Draft banner (`WrapperPost.vue`).                    |
+
+### 2.2 Typography
+
+- **Sans**: `'Inter'` (`400–800` normal & italic) with CJK system/web fallbacks (`PingFang SC`, `Microsoft YaHei`, `Noto Sans SC` `400–800`, `Noto Sans JP` `400–800`).
+- **Mono**: `'DM Mono'` (`400`, `500` normal & italic) for code blocks, inline code, slugs, dimensions, zoom readouts, and technical values.
+- **Numeric alignment**: Always apply `tabular-nums` to dates, counts, character counters, EXIF readouts, and dials.
+- **Measure**: Main editorial column is constrained to `--prose-max-width: 65ch`.
+
+### 2.3 Corner Radius
+
+- **Inputs, buttons, link blocks, notices, popovers**: `rounded` (`4px`), matching `.prose code` and inline chips.
+- **Photography & media frames**: `rounded-sm` (`2px`) for sharp photo/video presentation.
+- **Avoid large card radii** (`rounded-lg`, `rounded-xl`, `rounded-2xl`) on UI containers.
+
+### 2.4 Motion & Transitions
+
+- Prefer crisp `transition-colors` and `transition-opacity` (`150ms–200ms`).
+- Route navigation and photo viewer continuity use native View Transitions (`src/styles/main.css` + `src/logics/view-transition.ts`).
+- Functional popovers animate with subtle opacity + short linear translate (`3px–4px`), never `scale(...)` bounce/pop.
+- Respect `@media (prefers-reduced-motion: reduce)`.
+
+---
+
+## 3. Component Patterns
+
+### 3.1 Navigation & Mode Tabs
+
+- **Top-level section & admin tabs** (`SubNav.vue`, `AdminNav.vue`): Pure typography + opacity contrast (`opacity-100` active vs `opacity-20 hover:opacity-50` inactive), zero boxes and zero underlines. Tabs stay on a single horizontal row (`flex-nowrap overflow-x-auto overflow-y-hidden` with hidden scrollbar and `shrink-0 whitespace-nowrap` links) and scroll horizontally on narrow viewports rather than wrapping; `SubNav.vue` scrolls the active tab into view and omits duplicate RSS links (RSS stays in `NavBar.vue`).
+- **Footer** (`Footer.vue`): Stacks cleanly into two left-aligned lines on mobile (`flex-col gap-y-1 text-xs`) and returns to a single justified row on desktop (`sm:flex-row sm:items-center sm:justify-between sm:text-sm`) with `tabular-nums`, avoiding cramped side-by-side wrapping on narrow screens.
+- **Compact mode tabs** (`CommentSection.vue` `Anonymous` / `Bluesky`): Match `SubNav.vue` with pure typography + opacity (`text-[var(--fg-deeper)] op100 font-medium` vs `text-[var(--fg)] op35 hover:op80`), zero pill boxes and zero underlines.
+
+### 3.2 Thread Focus & Active Item Emphasis
+
+- **Note threads** (`src/pages/notes/[rkey].vue`, `NoteCard.vue`):
+  - The current note sits directly on the flat plane at full opacity (`op100`, `--fg-deep`) with zero card wrapper and zero border lines.
+  - Ancestors and replies recede to `op40 hover:op100 transition-opacity`, making the focused note unmistakable without adding boxes or divider lines.
+  - Grid-animated `.note-thread-row` tracks constrain horizontal sizing (`grid-template-columns: minmax(0, 1fr)` with `min-width: 0` on `.note-thread-row-inner`), and stream note top metadata rows stay single-line (`flex items-center min-w-0`) with `min-w-0 overflow-hidden` on the forwarded badge and `shrink-0` on the external link icon so long source names truncate cleanly on mobile without overflowing the column or wrapping the icon onto a second line.
+
+### 3.3 Forms & Inputs
+
+- **Public comment composer** (`CommentComposer.vue`, `CommentBlueskyBar.vue`):
+  - No outer card container and no internal divider lines.
+  - Textarea, `Name`, `Website`, and Bluesky handle fields are independent borderless flat matte surfaces (`rounded border-0 bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus:bg-zinc-500/[0.12]`) separated by clean spacing (`gap-2.5`).
+  - Submit button (`Post` / `Sign in`): borderless flat button (`rounded border-0`), solid high-contrast ink when enabled (`bg-zinc-900 dark:bg-zinc-100`) and flat matte fill when disabled (`disabled:bg-zinc-500/[0.10]`).
+- **Operator / admin forms** (`PhotoUploadForm.vue`, `PhotoMetadataForm.vue`, `src/pages/admin/photos/index.vue`, `src/components/ui/*`):
+  - Share the exact same borderless flat matte field vocabulary (`rounded border-0 bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus-within:bg-zinc-500/[0.12]`), avoiding stacked borders and focus halo rings.
+
+### 3.4 Link Previews & Photography Metadata
+
+- **Link previews** (`NoteLinkCard.vue`): Borderless flat matte block (`rounded bg-zinc-500/[0.07] hover:bg-zinc-500/[0.12]`), matching `.shiki` code blocks — zero borders, zero divider lines, zero shadow, zero hover scale-lift.
+- **Photo EXIF & Histogram** (`PhotoExifPanel.vue`, `PhotoHistogram.vue`): EXIF metadata sits directly on the open flat canvas separated solely by whitespace (no card box and no top/bottom divider lines); the RGB histogram renders as a clean borderless `rounded` flat canvas beside it.
+
+### 3.5 Banners, Notices & Auth States
+
+- **Banners & notices** (`CommentSection.vue` reply-to banner, `PhotoUploadForm.vue` & `PhotoMetadataForm.vue` error/success status): Borderless flat matte tint (`rounded bg-zinc-500/[0.07]`, `bg-red-500/[0.08]`, `bg-emerald-500/[0.08]`) — zero borders and zero floating elevation.
+- **Auth & session prompts** (`AdminShell.vue`): Open typography and whitespace directly on the flat canvas (`py-4 space-y-4`).
+
+### 3.6 Lists & Queues
+
+- Separate rows with clean vertical rhythm (`space-y-*`, `mt-*`) across `MixedTimeline.vue`, `ListPosts.vue`, `NoteStream.vue`, `src/pages/admin/photos/index.vue`, and `PhotoUploadForm.vue` upload queues — no stacked `divide-y` horizontal rules or bordered card stacks.
+
+### 3.7 Functional Overlays, Popovers & Lightboxes
+
+- **Popovers & pickers** (`UiSelect.vue`, `UiDateTimePicker.vue`, `UiTagInput.vue`, `UiLocationInput.vue`, `UiGearInput.vue`, `UiExposureInput.vue`):
+  - 100% opaque flat contrasting matte sheets (`rounded bg-[#f4f4f5] dark:bg-[#141416]`) so overlapping controls stay crisp without borders, internal divider stacks, `backdrop-blur`, `shadow-*`, or scale bounce.
+- **Full-screen photo & image viewers** (`PhotoViewer.vue`, `PhotoFilmstrip.vue`, `NoteMediaGrid.vue`, `src/app.vue`):
+  - Flat solid dark surface (`bg-[#050505]` or `bg-black/90`) and solid `#050505` filmstrip — **zero** `backdrop-blur`.
+
+### 3.8 Loading Skeletons
+
+- `PageLoading.vue` skeletons mirror the borderless, divider-less geometry of their target views using flat neutral pulse bars (`bg-zinc-500/12 dark:bg-zinc-400/12`).
+
+---
+
+## 4. UI Change Verification Checklist
+
+Before finishing any UI modification:
+
+1. Verify zero forbidden floating styles exist under `src/`:
+   ```sh
+   rg -n "card-surface|backdrop-blur|backdrop-filter|box-shadow|\bshadow\b|shadow-" src/
+   ```
+   (Expected: zero matches.)
+2. Audit visual density in both **light (`#fff`)** and **dark (`#050505`)** modes to ensure there are no stacked horizontal/vertical divider lines or floating card frames.
+3. Confirm any newly introduced or altered UI pattern is documented in this file (`docs/design-system.md`).
+4. Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` (plus `pnpm run test:browser` when changing routes/hydration/visual layout).
+
+---
+
+## 5. Changelog
+
+- **2026-12-14 (v2.1 — Mobile Layout & Typography Polish)**: Constrained `.note-thread-row` grid tracks (`minmax(0, 1fr)` / `min-width: 0`) and kept forwarded note headers single-line (`NoteCard.vue`), made section/admin tabs single-line horizontally scrollable (`SubNav.vue`, `AdminNav.vue`) while removing the duplicate `SubNav` RSS link, stacked `Footer.vue` cleanly on mobile (`flex-col sm:flex-row`, `text-xs sm:text-sm`), and completed webfont weights (`Inter` `400–800`, `DM Mono` `400–500`, `Noto Sans JP` `400–800`).
+- **2026-12-14 (v2 — Borderless / Zero-Divider Refinement)**: Removed stacked horizontal and vertical divider lines across note threads, link previews, comments section/tabs/composer, photo EXIF/histogram, admin views, and UI popovers. Standardized on whitespace, typographic opacity contrast, and borderless flat matte tints (`bg-zinc-500/[0.07]`) matching the site's native code blocks and inline tags.
+- **2026-12-14 (v1 — Flat Planar Baseline)**: Established dedicated `docs/design-system.md` enshrining the strictly flat / planar editorial design language (`平面设计语言`). Permanently removed `.card-surface` frosted glass cards and eliminated all drop shadows, `backdrop-blur`, gradient card fills, focus ring halos, and floating boxes.

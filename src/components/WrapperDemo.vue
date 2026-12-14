@@ -19,9 +19,9 @@ const { frontmatter, video, date } = defineProps({
 <template>
   <div>
     <a
-      border="~ base rounded-lg" block of-hidden
+      border="~ base rounded-sm" block of-hidden
       class="group"
-      hover="scale-101 shadow-xl z-10" transition-all duration-500 bg-base relative
+      hover="border-zinc-500" transition-colors duration-200 bg-base relative
       :href="frontmatter.link"
       target="_blank"
     >

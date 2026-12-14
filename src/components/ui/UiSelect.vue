@@ -179,7 +179,7 @@ onMounted(() => {
     :aria-controls="listboxId"
     aria-haspopup="listbox"
     :disabled="disabled"
-    class="h-9 w-full rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/40 px-3 text-left text-sm font-sans flex items-center justify-between gap-2 transition-colors outline-none focus:border-zinc-500 dark:focus:border-zinc-400 focus:ring-2 focus:ring-zinc-500/15 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+    class="h-9 w-full rounded border-0 bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus:bg-zinc-500/[0.12] px-3 text-left text-sm font-sans flex items-center justify-between gap-2 transition-colors outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
     :class="selectedOption ? 'text-zinc-900 dark:text-zinc-100' : 'text-zinc-400 dark:text-zinc-500'"
     @click="toggleMenu"
     @keydown="onTriggerKeydown"
@@ -201,7 +201,7 @@ onMounted(() => {
           ref="menuRef"
           role="listbox"
           :style="menuStyle"
-          class="rounded-md border border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-[#0c0c0e]/95 backdrop-blur-md shadow-lg shadow-black/8 dark:shadow-black/50 p-1 max-h-60 overflow-y-auto font-sans"
+          class="rounded bg-[#f4f4f5] dark:bg-[#141416] p-1 max-h-60 overflow-y-auto font-sans"
         >
           <button
             v-for="(option, idx) in options"
@@ -250,6 +250,6 @@ onMounted(() => {
 .ui-popover-enter-from,
 .ui-popover-leave-to {
   opacity: 0;
-  transform: translate3d(0, -4px, 0) scale(0.97);
+  transform: translate3d(0, -3px, 0);
 }
 </style>

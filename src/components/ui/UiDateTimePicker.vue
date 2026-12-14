@@ -331,7 +331,7 @@ onMounted(() => {
       :aria-expanded="open"
       :aria-controls="popoverId"
       :disabled="disabled"
-      class="h-9 w-full rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/40 pl-3 text-left text-sm font-sans flex items-center gap-2 transition-colors outline-none focus:border-zinc-500 dark:focus:border-zinc-400 focus:ring-2 focus:ring-zinc-500/15 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+      class="h-9 w-full rounded border-0 bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus:bg-zinc-500/[0.12] pl-3 text-left text-sm font-sans flex items-center gap-2 transition-colors outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
       :class="[
         formattedDisplay && !disabled ? 'pr-8' : 'pr-3',
         formattedDisplay ? 'text-zinc-900 dark:text-zinc-100' : 'text-zinc-400 dark:text-zinc-500',
@@ -364,7 +364,7 @@ onMounted(() => {
           aria-modal="false"
           aria-label="Choose date and time"
           :style="popoverStyle"
-          class="rounded-md border border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-[#0c0c0e]/95 backdrop-blur-md shadow-xl shadow-black/10 dark:shadow-black/55 p-3 text-zinc-900 dark:text-zinc-100 font-sans select-none"
+          class="rounded bg-[#f4f4f5] dark:bg-[#141416] p-3 text-zinc-900 dark:text-zinc-100 font-sans select-none"
         >
           <div class="flex items-center justify-between gap-2 pb-2.5">
             <button
@@ -443,7 +443,7 @@ onMounted(() => {
             </button>
           </div>
 
-          <div class="mt-2.5 pt-2.5 border-t border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between gap-2">
+          <div class="mt-3 pt-1 flex items-center justify-between gap-2">
             <span class="inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
               <IconTime class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Time</span>
@@ -487,7 +487,7 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="mt-2.5 pt-2.5 border-t border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between gap-2 text-xs">
+          <div class="mt-3 flex items-center justify-between gap-2 text-xs">
             <button
               type="button"
               class="px-1.5 py-1 rounded border-0 bg-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer transition-colors"
@@ -537,6 +537,6 @@ onMounted(() => {
 .ui-popover-enter-from,
 .ui-popover-leave-to {
   opacity: 0;
-  transform: translate3d(0, -4px, 0) scale(0.97);
+  transform: translate3d(0, -3px, 0);
 }
 </style>

@@ -155,7 +155,7 @@ watch(error, (err) => {
             type="search"
             aria-label="Filter photos"
             placeholder="Filter by caption, location, camera, tag..."
-            class="h-9 w-full rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/40 pl-8.5 pr-3 text-xs font-sans text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:border-zinc-500 dark:focus:border-zinc-400 focus:ring-2 focus:ring-zinc-500/15 outline-none transition-colors"
+            class="h-9 w-full rounded border-0 bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus:bg-zinc-500/[0.12] pl-8.5 pr-3 text-xs font-sans text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none transition-colors"
           >
         </div>
 
@@ -165,7 +165,7 @@ watch(error, (err) => {
           </span>
           <NuxtLink
             to="/admin/photos/upload"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-zinc-800 dark:border-zinc-200 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-medium font-sans no-underline hover:opacity-90 transition-opacity"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-zinc-800 dark:border-zinc-200 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-medium font-sans no-underline hover:opacity-90 transition-opacity"
           >
             <IconImageAdd class="w-3.5 h-3.5" aria-hidden="true" />
             <span>Upload photos</span>
@@ -179,7 +179,7 @@ watch(error, (err) => {
           :key="tag.name"
           type="button"
           :aria-pressed="selectedTag === tag.name"
-          class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md border-0 transition cursor-pointer font-sans"
+          class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-sm border-0 transition cursor-pointer font-sans"
           :class="selectedTag === tag.name
             ? 'bg-zinc:15 text-[var(--fg-deeper)] op100 font-medium'
             : 'bg-transparent text-[var(--fg)] op50 hover:op95 hover:bg-zinc:10'"
@@ -211,16 +211,16 @@ watch(error, (err) => {
       <Transition name="fade" mode="out-in">
         <PageLoading v-if="loading" key="loading" variant="admin-list" label="Loading photos" />
 
-        <div v-else-if="filteredPhotos.length" key="list" class="divide-y divide-zinc-200/70 dark:divide-zinc-800/70">
+        <div v-else-if="filteredPhotos.length" key="list" class="space-y-4">
           <div
             v-for="(photo, idx) in filteredPhotos"
             :key="photo.rkey"
             data-admin-photo-row
-            class="py-3.5 flex items-center gap-4"
+            class="py-1.5 flex items-center gap-4"
           >
             <NuxtLink
               :to="`/admin/photos/${photo.rkey}`"
-              class="shrink-0 block w-20 h-14 rounded-md overflow-hidden bg-zinc-100 dark:bg-zinc-900 no-underline"
+              class="shrink-0 block w-20 h-14 rounded-sm overflow-hidden bg-zinc-100 dark:bg-zinc-900 no-underline"
               :style="heroStyle(`admin-photo:${photo.rkey}`, 'vt-photo')"
             >
               <img

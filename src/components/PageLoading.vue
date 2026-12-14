@@ -124,7 +124,7 @@ const galleryAspects = ['aspect-[4/3]', 'aspect-[3/4]', 'aspect-[3/2]', 'aspect-
         <div class="h-4 w-24" :class="barClass" />
         <div class="h-4 w-28" :class="barClass" />
       </div>
-      <div class="rounded-md bg-zinc-500/5 dark:bg-zinc-400/5 p-4 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_13rem] gap-4 items-center">
+      <div class="py-1 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_13rem] gap-4 items-center">
         <div class="space-y-2.5">
           <div class="h-4 w-36" :class="barClass" />
           <div class="flex gap-3">
@@ -139,9 +139,9 @@ const galleryAspects = ['aspect-[4/3]', 'aspect-[3/4]', 'aspect-[3/2]', 'aspect-
     </div>
 
     <!-- Admin Photos List -->
-    <div v-else-if="variant === 'admin-list'" aria-hidden="true" class="divide-y divide-zinc-200/70 dark:divide-zinc-800/70">
-      <div v-for="idx in repeatCount" :key="idx" class="py-3.5 flex items-center gap-4">
-        <div class="w-20 h-14 rounded-md shrink-0" :class="barClass" />
+    <div v-else-if="variant === 'admin-list'" aria-hidden="true" class="space-y-4">
+      <div v-for="idx in repeatCount" :key="idx" class="py-1.5 flex items-center gap-4">
+        <div class="w-20 h-14 rounded-sm shrink-0" :class="barClass" />
         <div class="min-w-0 flex-1 space-y-2">
           <div class="flex items-center justify-between gap-4">
             <div class="h-4 w-1/2" :class="barClass" />

@@ -21,7 +21,7 @@ const handleModel = computed({
 <template>
   <div
     v-if="!viewer"
-    class="flex-1 min-w-44 max-w-xs flex items-center gap-1.5 rounded-md bg-white/55 dark:bg-black/25 border border-solid border-zinc-900/[0.08] dark:border-white/[0.09] hover:border-zinc-900/[0.15] dark:hover:border-white/[0.16] focus-within:bg-white/85 dark:focus-within:bg-black/40 focus-within:border-zinc-900/[0.22] dark:focus-within:border-white/[0.24] px-2.5 py-1.5 transition-colors"
+    class="flex-1 min-w-44 max-w-xs flex items-center gap-1.5 rounded bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus-within:bg-zinc-500/[0.12] border-0 px-3 py-1.5 transition-colors"
   >
     <span class="text-xs sm:text-sm op45 select-none shrink-0" aria-hidden="true">@</span>
     <input

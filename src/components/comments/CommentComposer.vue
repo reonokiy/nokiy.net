@@ -151,7 +151,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="mb-8 card-surface card-surface-interactive p-3.5 sm:p-4">
+  <div class="mb-10">
     <p
       v-if="!composerEnabled"
       class="text-sm op55 m-0!"
@@ -163,7 +163,7 @@ defineExpose({
 
     <form
       v-else
-      class="space-y-3"
+      class="space-y-2.5"
       @submit.prevent="handleSubmit"
     >
       <textarea
@@ -174,7 +174,7 @@ defineExpose({
         :required="!needsBskyLogin"
         aria-label="Comment"
         placeholder="Write a comment..."
-        class="block w-full min-h-20 bg-transparent border-0 p-0 font-sans text-sm sm:text-base leading-relaxed text-[var(--fg-deep)] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none resize-none"
+        class="block w-full min-h-24 rounded bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus:bg-zinc-500/[0.12] border-0 px-3 py-2.5 font-sans text-sm sm:text-base leading-relaxed text-[var(--fg-deep)] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none resize-none transition-colors"
         @keydown="handleKeydown"
       />
 
@@ -187,10 +187,10 @@ defineExpose({
         />
       </ClientOnly>
 
-      <div class="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-0 border-t border-solid border-zinc-900/[0.07] dark:border-white/[0.08]">
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
         <div
           v-if="activeTab === 'anonymous'"
-          class="flex-1 min-w-44 grid grid-cols-1 sm:grid-cols-2 gap-2 max-w-md"
+          class="flex-1 min-w-44 grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-md"
         >
           <input
             v-model="authorName"
@@ -199,7 +199,7 @@ defineExpose({
             autocomplete="nickname"
             aria-label="Name"
             placeholder="Name"
-            class="w-full min-w-0 rounded-md bg-white/55 dark:bg-black/25 border border-solid border-zinc-900/[0.08] dark:border-white/[0.09] hover:border-zinc-900/[0.15] dark:hover:border-white/[0.16] focus:bg-white/85 dark:focus:bg-black/40 focus:border-zinc-900/[0.22] dark:focus:border-white/[0.24] px-2.5 py-1.5 font-sans text-xs sm:text-sm text-[var(--fg-deep)] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none transition-colors"
+            class="w-full min-w-0 rounded bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus:bg-zinc-500/[0.12] border-0 px-3 py-1.5 font-sans text-xs sm:text-sm text-[var(--fg-deep)] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none transition-colors"
           >
           <input
             v-model="authorUrl"
@@ -207,7 +207,7 @@ defineExpose({
             autocomplete="url"
             aria-label="Website"
             placeholder="Website"
-            class="w-full min-w-0 rounded-md bg-white/55 dark:bg-black/25 border border-solid border-zinc-900/[0.08] dark:border-white/[0.09] hover:border-zinc-900/[0.15] dark:hover:border-white/[0.16] focus:bg-white/85 dark:focus:bg-black/40 focus:border-zinc-900/[0.22] dark:focus:border-white/[0.24] px-2.5 py-1.5 font-sans text-xs sm:text-sm text-[var(--fg-deep)] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none transition-colors"
+            class="w-full min-w-0 rounded bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus:bg-zinc-500/[0.12] border-0 px-3 py-1.5 font-sans text-xs sm:text-sm text-[var(--fg-deep)] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none transition-colors"
           >
         </div>
 
@@ -231,7 +231,7 @@ defineExpose({
             v-if="needsBskyLogin"
             type="submit"
             :disabled="signingIn"
-            class="px-3.5 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs sm:text-sm font-medium border-0 cursor-pointer transition-colors hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:bg-zinc-200/85 dark:disabled:bg-zinc-800 disabled:text-zinc-400 dark:disabled:text-zinc-500 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+            class="px-3.5 py-1.5 rounded border-0 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs sm:text-sm font-medium cursor-pointer transition-colors hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:bg-zinc-500/[0.10] disabled:text-zinc-400 dark:disabled:text-zinc-500 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
           >
             <IconLoader
               v-if="signingIn"
@@ -245,7 +245,7 @@ defineExpose({
             v-else
             type="submit"
             :disabled="verifying || submitting || !draftModel.trim()"
-            class="px-3.5 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs sm:text-sm font-medium border-0 cursor-pointer transition-colors hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:bg-zinc-200/85 dark:disabled:bg-zinc-800 disabled:text-zinc-400 dark:disabled:text-zinc-500 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+            class="px-3.5 py-1.5 rounded border-0 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs sm:text-sm font-medium cursor-pointer transition-colors hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:bg-zinc-500/[0.10] disabled:text-zinc-400 dark:disabled:text-zinc-500 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
           >
             <IconLoader
               v-if="verifying || submitting"
