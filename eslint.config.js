@@ -5,6 +5,7 @@ import antfu from '@antfu/eslint-config'
 export default antfu(
   {
     formatters: true,
+    ignores: ['native/**', 'server/data/lensfun-db.json'],
     markdown: {
       overrides: {
       },

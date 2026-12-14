@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import IconRss from '~icons/la/rss-square'
+import IconAdmin from '~icons/ri/admin-line'
 import IconArrowUp from '~icons/ri/arrow-up-line'
 import IconArticle from '~icons/ri/article-line'
 import IconCamera from '~icons/ri/camera-3-line'
+import IconNotes from '~icons/ri/chat-quote-line'
 import IconGithub from '~icons/uil/github-alt'
 import { siteNavigation } from '#shared/navigation'
 
@@ -18,13 +20,13 @@ const { y: scroll } = useWindowScroll()
 
 <template>
   <header data-markdown-ignore class="header z-40 relative">
-    <RouterLink
+    <NuxtLink
       class="brand-link w-11 h-11 flex items-center justify-center absolute xl:fixed m-5 select-none"
       :to="siteNavigation.home.url"
       :aria-label="siteNavigation.home.label"
     >
       <Logo />
-    </RouterLink>
+    </NuxtLink>
     <button
       title="Scroll to top"
       fixed right-3 bottom-3 w-10 h-10 hover:op100 rounded-full
@@ -37,21 +39,27 @@ const { y: scroll } = useWindowScroll()
     <nav class="nav">
       <div class="spacer" />
       <div class="right" print:op0>
-        <RouterLink :to="siteNavigation.blog.url" :title="siteNavigation.blog.label">
+        <NuxtLink :to="siteNavigation.blog.url" :title="siteNavigation.blog.label">
           <IconArticle class="nav-icon" aria-hidden="true" />
-        </RouterLink>
-        <RouterLink :to="siteNavigation.photos.url" :title="siteNavigation.photos.label">
+        </NuxtLink>
+        <NuxtLink :to="siteNavigation.notes.url" :title="siteNavigation.notes.label">
+          <IconNotes class="nav-icon" aria-hidden="true" />
+        </NuxtLink>
+        <NuxtLink :to="siteNavigation.photos.url" :title="siteNavigation.photos.label">
           <IconCamera class="nav-icon" aria-hidden="true" />
-        </RouterLink>
-        <!-- <RouterLink to="/chat" title="Let's Chat">
+        </NuxtLink>
+        <!-- <NuxtLink to="/chat" title="Let's Chat">
           <div i-ri-chat-1-line />
-        </RouterLink> -->
+        </NuxtLink> -->
         <a href="https://github.com/reonokiy" target="_blank" title="GitHub" class="lt-md:hidden">
           <IconGithub class="nav-icon" aria-hidden="true" />
         </a>
         <a :href="siteNavigation.feed.url" target="_blank" :title="siteNavigation.feed.label" class="lt-md:hidden">
           <IconRss class="nav-icon rss-icon" aria-hidden="true" />
         </a>
+        <NuxtLink to="/admin/photos" title="Admin" aria-label="Admin" rel="nofollow">
+          <IconAdmin class="nav-icon" aria-hidden="true" />
+        </NuxtLink>
         <ToggleTheme />
       </div>
     </nav>
@@ -104,11 +112,21 @@ const { y: scroll } = useWindowScroll()
   transition: opacity 0.2s ease;
   opacity: 0.6;
   outline: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .nav a:hover {
   opacity: 1;
   text-decoration-color: inherit;
+}
+
+.nav a:focus-visible {
+  opacity: 1;
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+  border-radius: 4px;
 }
 
 .nav .right {

@@ -1,9 +1,6 @@
-import { resolve } from 'node:path'
 import matter from 'gray-matter'
 import Icons from 'unplugin-icons/vite'
 import SVG from 'vite-svg-loader'
-import { contentDatabaseId, outlineBaseUrl, outlineCollection, outlineDatabaseId } from './config/deployment'
-import { PhotoMetaPlugin } from './scripts/media-plugins'
 import { MermaidPlugin } from './scripts/mermaid-plugin'
 
 const markdownSources = new Map<string, string>()
@@ -13,18 +10,25 @@ export default defineNuxtConfig({
   serverDir: 'server/',
   compatibilityDate: '2026-03-05',
   ssr: true,
-  runtimeConfig: {
-    outline: {
-      baseUrl: outlineBaseUrl,
-      collection: outlineCollection,
-      apiKey: '',
-      webhookSecret: '',
+  experimental: {
+    viewTransition: true,
+    appManifest: false,
+  },
+  telemetry: false,
+  typescript: {
+    tsConfig: {
+      compilerOptions: { noUncheckedIndexedAccess: false },
+      exclude: ['../src/components/ListDemos.vue'],
     },
   },
-  typescript: { tsConfig: { compilerOptions: { noUncheckedIndexedAccess: false }, exclude: ['../src/components/ListDemos.vue'] } },
   devtools: { enabled: false },
   modules: ['@nuxt/content', '@unocss/nuxt', '@pinia/nuxt', '@vueuse/nuxt'],
   components: [{ path: '~/components', pathPrefix: false, ignore: ['ListDemos.vue'] }],
+  vue: {
+    compilerOptions: {
+      isCustomElement: tag => tag === 'altcha-widget',
+    },
+  },
   css: [
     '@unocss/reset/tailwind.css',
     'floating-vue/dist/style.css',
@@ -52,6 +56,11 @@ export default defineNuxtConfig({
     },
   },
   content: {
+    // Store the derived build-time SQLite database under /tmp so readOnlyRootFilesystem pods work cleanly.
+    database: {
+      type: 'sqlite',
+      filename: process.env.NUXT_CONTENT_SQLITE_PATH || '/tmp/nuxt-content.sqlite',
+    },
     experimental: { sqliteConnector: 'native' },
     build: {
       markdown: {
@@ -63,14 +72,15 @@ export default defineNuxtConfig({
     },
   },
   hooks: {
-    // Cloudflare refuses Sec-Purpose: prefetch for Worker requests (503).
-    // Keep critical preload/modulepreload hints; load optional chunks on demand.
+    // Keep critical preload/modulepreload hints; load optional chunks on demand
+    // so proxied requests do not emit wasteful Sec-Purpose: prefetch fetches.
     'build:manifest': function (manifest) {
-      for (const chunk of Object.values(manifest)) chunk.prefetch = false
+      for (const chunk of Object.values(manifest))
+        chunk.prefetch = false
     },
     'components:extend': function (components) {
       for (const component of components) {
-        if (['PhotoGalleryAll', 'SubNav', 'ListPosts', 'MermaidDiagram', 'TableOfContents', 'ProsePre'].includes(component.pascalName))
+        if (['PhotoGalleryAll', 'SubNav', 'ListPosts', 'MermaidDiagram', 'TableOfContents', 'ProsePre', 'CommentSection', 'NoteStream', 'MixedTimeline'].includes(component.pascalName))
           component.global = true
       }
     },
@@ -93,37 +103,17 @@ export default defineNuxtConfig({
   routeRules: {
     '/AGENTS.md': { headers: { 'Content-Type': 'text/markdown; charset=utf-8' } },
     '/.well-known/matrix/**': { headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json; charset=utf-8' } },
+    '/admin': { headers: { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' } },
+    '/admin/**': { headers: { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' } },
   },
   vite: {
-    plugins: [MermaidPlugin(), PhotoMetaPlugin(), Icons(), SVG({ svgo: false, defaultImport: 'url' })],
+    plugins: [MermaidPlugin(), Icons(), SVG({ svgo: false, defaultImport: 'url' })],
   },
   nitro: {
-    preset: 'cloudflare_module',
-    devStorage: { outline: { driver: 'fs', base: './.data/outline' } },
-    serverAssets: [
-      { baseName: 'repository-feed', dir: resolve('temp/feed') },
-      { baseName: 'markdown', dir: resolve('temp/markdown') },
-    ],
-    cloudflare: {
-      deployConfig: true,
-      wrangler: {
-        name: 'nokiy-net',
-        observability: { enabled: true },
-        vars: {
-          NUXT_OUTLINE_BASE_URL: outlineBaseUrl,
-          NUXT_OUTLINE_COLLECTION: outlineCollection,
-        },
-        d1_databases: [
-          { binding: 'DB', database_name: 'nokiy-net-content', database_id: contentDatabaseId },
-          ...outlineDatabaseId
-            ? [{
-                binding: 'OUTLINE_DB',
-                database_name: 'nokiy-net-outline',
-                database_id: outlineDatabaseId,
-              }]
-            : [],
-        ],
-      },
+    preset: 'node-server',
+    externals: {
+      // Keep native/heavy runtime libraries external so Node 24 loads them from node_modules cleanly.
+      external: ['sharp', 'pg', 'pg-native', '@napi-rs/image'],
     },
   },
 })

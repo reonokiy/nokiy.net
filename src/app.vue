@@ -1,5 +1,9 @@
 <script setup lang="ts">
+const SECTION_TAB_PATHS = new Set(['/', '/posts', '/notes', '/photos'])
 const route = useRoute()
+const normalizedPath = computed(() => route.path.replace(/\/+$/, '') || '/')
+const showSubNav = computed(() => SECTION_TAB_PATHS.has(normalizedPath.value))
+const showAdminNav = computed(() => normalizedPath.value === '/admin/photos' || normalizedPath.value.startsWith('/admin/photos/'))
 
 const imageModel = ref<HTMLImageElement>()
 const imageAlt = ref<string>()
@@ -74,10 +78,17 @@ onKeyStroke('Escape', (e) => {
 </script>
 
 <template>
+  <ClientOnly>
+    <ArtDots />
+  </ClientOnly>
   <NavBar />
   <main class="px-7 py-10 of-x-hidden">
-    <NuxtPage />
-    <Footer :key="route.path" />
+    <SubNav v-if="showSubNav" class="vt-sub-nav" />
+    <AdminNav v-else-if="showAdminNav" class="vt-admin-nav" />
+    <div class="vt-page-content">
+      <NuxtPage />
+      <Footer />
+    </div>
   </main>
   <Transition name="fade">
     <div v-if="imageModel" fixed top-0 left-0 right-0 bottom-0 z-500 backdrop-blur-7 @click="imageModel = undefined">

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { renderOutline } from '../../server/utils/outline/render'
+import { renderOutline } from '../../server/ingest/outline/render'
 
 const id = '22222222-2222-4222-8222-222222222222'
 const childId = '33333333-3333-4333-8333-333333333333'
@@ -32,7 +32,7 @@ test('Blog merges both sources by publication date and opens Outline articles', 
   await page.getByRole('link', { name: /Outline guide/ }).click()
   await expect(page).toHaveURL(new RegExp(`/posts/${id}$`))
   await expect(page.getByRole('heading', { name: 'Runtime heading' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'cd ..', exact: true })).toHaveAttribute('href', '/posts')
+  await expect(page.getByRole('link', { name: 'Back to posts', exact: true })).toHaveAttribute('href', '/posts')
   expect(errors).toEqual([])
 })
 
@@ -93,7 +93,7 @@ test('Outline and repository articles share desktop and mobile presentation', as
     await page.goto('/posts/home-network')
     await page.waitForFunction(() => !!(document.querySelector('#__nuxt') as any)?.__vue_app__)
     const repositoryStyles = await presentation()
-    await page.getByRole('link', { name: 'cd ..', exact: true }).click()
+    await page.getByRole('link', { name: 'Back to posts', exact: true }).click()
     await page.waitForURL('**/posts')
     await page.getByRole('link', { name: /Outline guide/ }).click()
     await expect(page.getByRole('heading', { name: 'Outline guide', exact: true })).toBeVisible()
@@ -102,7 +102,7 @@ test('Outline and repository articles share desktop and mobile presentation', as
     await expect(page.getByRole('navigation', { name: 'Table of contents' })).toHaveCount(0)
     await expect(page.getByRole('link', { name: '在 Outline 查看', exact: true })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Markdown', exact: true })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'cd ..', exact: true })).toHaveAttribute('href', '/posts')
+    await expect(page.getByRole('link', { name: 'Back to posts', exact: true })).toHaveAttribute('href', '/posts')
     const keyword = page.locator('article pre.shiki span').filter({ hasText: /^const\s*$/ }).first()
     const before = await keyword.evaluate(element => getComputedStyle(element).color)
     await page.getByTitle('Toggle Color Scheme').click()

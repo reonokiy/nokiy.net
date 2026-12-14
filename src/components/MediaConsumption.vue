@@ -10,7 +10,7 @@ const type = computed<MediaType>(() => route.query.type as MediaType || 'anime')
 <template>
   <div font-mono>
     <div flex="~ gap-2">
-      <RouterLink
+      <NuxtLink
         v-for="t of Object.keys(media)"
         :key="t"
         :to="{ query: { type: t } }"
@@ -19,7 +19,7 @@ const type = computed<MediaType>(() => route.query.type as MediaType || 'anime')
         :class="type === t ? 'bg-black dark:bg-white text-white! dark:text-black!' : ''"
       >
         {{ t }}
-      </RouterLink>
+      </NuxtLink>
     </div>
 
     <template v-for="t of Object.keys(media)" :key="t">

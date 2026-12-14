@@ -1,6 +1,12 @@
 <script setup lang="ts">
+import type { PostSummary } from '#shared/atproto'
 import type { Post } from '~/types'
-import { formatDate, usePreferences } from '~/logics'
+import IconChat from '~icons/ri/chat-1-line'
+import IconAlert from '~icons/ri/error-warning-line'
+import { normalizeSlug } from '#shared/atproto'
+import { formatDate } from '~/logics'
+import { getPayloadCachedData } from '~/logics/cache'
+import { useViewTransitionTarget } from '~/logics/view-transition'
 
 const props = defineProps<{
   type?: string
@@ -8,18 +14,37 @@ const props = defineProps<{
   extra?: Post[]
 }>()
 
-const { englishOnly } = usePreferences()
+const NuxtLink = resolveComponent('NuxtLink')
+const { heroStyle } = useViewTransitionTarget()
 
-const { data: catalog, refresh } = await useFetch('/api/documents')
-const routes = computed(() => (catalog.value?.documents ?? [])
-  .filter(i => i.date)
-  .filter(i => (i.type || 'blog').split('+').includes(props.type || 'blog'))
-  .map(i => ({ ...i, path: i.redirect || i.path })) as Post[])
+const { data: catalog, status, error, refresh } = await useFetch<{ items: PostSummary[] }>('/api/posts', {
+  key: () => `posts-list:${props.type || 'blog'}`,
+  lazy: true,
+  getCachedData: getPayloadCachedData,
+  query: computed(() => ({ type: props.type || 'blog' })),
+})
+const routes = computed<Post[]>(() => (catalog.value?.items ?? [])
+  .filter(i => i.publishedAt)
+  .map(i => ({
+    path: i.path,
+    title: i.title,
+    date: i.publishedAt,
+    lang: i.lang,
+    desc: i.description,
+    duration: i.duration,
+    place: i.place,
+    commentCount: i.commentCount,
+  })))
 
 const posts = computed(() =>
   [...(props.posts || routes.value), ...props.extra || []]
-    .sort((a, b) => +new Date(b.date) - +new Date(a.date))
-    .filter(i => !englishOnly.value || !i.lang || i.lang === 'en'),
+    .sort((a, b) => +new Date(b.date) - +new Date(a.date)),
+)
+const isLoading = computed(() =>
+  !props.posts
+  && !posts.value.length
+  && !error.value
+  && (status.value === 'pending' || status.value === 'idle'),
 )
 
 useIntervalFn(() => {
@@ -45,14 +70,32 @@ function getGroupName(p: Post) {
     return 'Upcoming'
   return getYear(p.date)
 }
+
+function postTitleStyle(path: string) {
+  if (!path.startsWith('/posts/'))
+    return undefined
+  const slug = normalizeSlug(path.slice('/posts/'.length))
+  return slug ? heroStyle(`post:${slug}`, 'vt-title') : undefined
+}
 </script>
 
 <template>
-  <p v-if="catalog?.outline === 'unavailable'" class="op50 text-sm" role="status">
-    部分文章暂时无法加载，请稍后重试。
-  </p>
   <ul>
-    <template v-if="!posts.length">
+    <div v-if="!props.posts && error && !posts.length" role="alert" class="py-6 text-sm text-red-600 dark:text-red-400 flex items-center gap-3">
+      <IconAlert class="inline-block w-[1.15em] h-[1.15em] shrink-0" aria-hidden="true" />
+      <span>Failed to load posts.</span>
+      <button
+        type="button"
+        class="text-xs underline bg-transparent border-0 p-0 text-inherit cursor-pointer"
+        @click="refresh()"
+      >
+        Retry
+      </button>
+    </div>
+
+    <PageLoading v-else-if="isLoading" variant="list" label="Loading posts" />
+
+    <template v-else-if="!posts.length">
       <div py2 op50>
         { nothing here yet }
       </div>
@@ -77,23 +120,13 @@ function getGroupName(p: Post) {
         }"
       >
         <component
-          :is="route.path.includes('://') ? 'a' : 'RouterLink'"
+          :is="route.path.includes('://') ? 'a' : NuxtLink"
           v-bind="getPostLinkProps(route)"
           class="item block font-normal mb-6 mt-2 no-underline"
         >
           <li class="no-underline" flex="~ col md:row gap-2 md:items-center">
             <div class="title text-lg leading-1.2em" flex="~ gap-2 wrap">
-              <span
-                v-if="route.lang === 'zh'"
-                align-middle flex-none
-                class="text-xs bg-zinc:15 text-zinc5 rounded px-1 py-0.5 ml--12 mr2 my-auto hidden md:block"
-              >中文</span>
-              <span
-                v-if="route.lang === 'ja'"
-                align-middle flex-none
-                class="text-xs bg-zinc:15 text-zinc5 rounded px-1 py-0.5 ml--15 mr2 my-auto hidden md:block"
-              >日本語</span>
-              <span align-middle>{{ route.title }}</span>
+              <span align-middle class="inline-block" :style="postTitleStyle(route.path)">{{ route.title }}</span>
               <span
                 v-if="route.redirect"
                 align-middle op50 flex-none text-xs ml--1.5
@@ -102,7 +135,7 @@ function getGroupName(p: Post) {
               />
             </div>
 
-            <div flex="~ gap-2 items-center">
+            <div flex="~ gap-3 items-center">
               <span
                 v-if="route.inperson"
                 align-middle op50 flex-none
@@ -125,19 +158,12 @@ function getGroupName(p: Post) {
               <span text-sm op50 ws-nowrap>
                 {{ formatDate(route.date, true) }}
               </span>
-              <span v-if="route.duration" text-sm op40 ws-nowrap>· {{ route.duration }}</span>
-              <span v-if="route.platform" text-sm op40 ws-nowrap>· {{ route.platform }}</span>
-              <span v-if="route.place" text-sm op40 ws-nowrap md:hidden>· {{ route.place }}</span>
-              <span
-                v-if="route.lang === 'zh'"
-                align-middle flex-none
-                class="text-xs bg-zinc:15 text-zinc5 rounded px-1 py-0.5 my-auto md:hidden"
-              >中文</span>
-              <span
-                v-if="route.lang === 'ja'"
-                align-middle flex-none
-                class="text-xs bg-zinc:15 text-zinc5 rounded px-1 py-0.5 my-auto md:hidden"
-              >日本語</span>
+              <span v-if="route.duration" text-sm op40 ws-nowrap>{{ route.duration }}</span>
+              <span v-if="route.commentCount" text-xs op45 ws-nowrap inline-flex items-center gap-1 font-mono>
+                <IconChat class="inline-block w-[1.15em] h-[1.15em] align-text-bottom" aria-hidden="true" /> {{ route.commentCount }}
+              </span>
+              <span v-if="route.platform" text-sm op40 ws-nowrap>{{ route.platform }}</span>
+              <span v-if="route.place" text-sm op40 ws-nowrap md:hidden>{{ route.place }}</span>
             </div>
           </li>
           <div v-if="route.place" op50 text-sm hidden mt--2 md:block>

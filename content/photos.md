@@ -6,7 +6,10 @@ display: ''
 
 <!-- @layout-full-width -->
 
-::photo-gallery-all{class="mt-8"}
+::sub-nav
+::
+
+::photo-gallery-all
 ::
 
 <div class="prose mx-auto mt-10">

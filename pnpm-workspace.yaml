@@ -1,5 +1,18 @@
 catalogMode: prefer
+
 minimumReleaseAgeExcludePrune: true
+minimumReleaseAgeExclude:
+  - '@atproto-labs/did-resolver@0.4.1'
+  - '@atproto-labs/fetch@0.5.1'
+  - '@atproto-labs/identity-resolver@0.5.1'
+  - '@atproto/jwk-jose@0.3.0'
+  - '@atproto/jwk-webcrypto@0.4.0'
+  - '@atproto/jwk@0.9.0'
+  - '@atproto/oauth-client-browser@0.6.0'
+  - '@atproto/oauth-client@0.11.0'
+  - '@atproto/oauth-resolver@0.0.8'
+  - '@atproto/oauth-types@0.9.1'
+  - '@atproto/xrpc@0.9.0'
 
 trustPolicy: no-downgrade
 
@@ -31,7 +44,6 @@ allowBuilds:
   sharp: true
   simple-git-hooks: true
   unrs-resolver: true
-  workerd: true
 
 catalog:
   '@mdit/plugin-katex': ^1.1.4
@@ -51,7 +63,7 @@ catalog:
   rehype-katex: ^7.0.1
   remark-math: ^6.0.0
   vue-tsc: ^3.3.13
-  wrangler: ^4.152.0
+  zod: ^4.6.7
 
 catalogs:
   build:
@@ -59,6 +71,7 @@ catalogs:
     '@shikijs/transformers': ^4.5.0
     '@shikijs/twoslash': ^4.5.0
     '@unocss/preset-web-fonts': ^66.11.0
+    esbuild: ^0.25.12
     gray-matter: ^4.0.3
     markdown-it: ^15.0.3
     markdown-it-anchor: ^10.0.0
@@ -98,12 +111,14 @@ catalogs:
     typescript: ~6.0.3
   frontend:
     '@antfu/utils': ^9.3.0
+    '@atproto/oauth-client-browser': ^0.6.0
     '@shikijs/magic-move': ^4.5.0
     '@unhead/vue': ^3.4.3
     '@unocss/reset': ^66.11.0
     '@unpic/placeholder': ^0.1.2
     '@vue/devtools-api': ^8.2.1
     '@vueuse/core': ^15.0.0
+    altcha: ^3.9.0
     d3-hierarchy: ^3.1.2
     d3-shape: ^3.2.0
     dayjs: ^1.11.23
@@ -117,6 +132,11 @@ catalogs:
     simplex-noise: ^4.0.3
     vue: ^3.5.44
     vue-router: ^5.4.0
+  server:
+    '@napi-rs/image': 1.16.1
+    '@restatedev/restate-sdk': ^1.19.0
+    altcha-lib: ^2.10.0
+    pg: ^8.23.1
   types:
     '@types/d3-hierarchy': ^3.1.7
     '@types/d3-shape': ^3.2.0
@@ -127,4 +147,5 @@ catalogs:
     '@types/markdown-it-link-attributes': ^3.0.5
     '@types/node': ^24.0.0
     '@types/nprogress': ^0.2.3
+    '@types/pg': ^8.20.0
     '@types/prompts': ^2.4.9

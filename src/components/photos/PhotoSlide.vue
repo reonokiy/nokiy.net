@@ -1,51 +1,29 @@
 <script setup lang="ts">
-import type { Photo } from '../../../photos/data'
+import type { PhotoItem } from '#shared/atproto'
+import { usePreferences } from '~/logics'
 
 defineProps<{
-  photos: Photo[]
+  photos: PhotoItem[]
 }>()
 
-const container = useTemplateRef<HTMLDivElement>('container')
-let hasHorizontalScroll = false
-function handleWheel(e: WheelEvent) {
-  if (hasHorizontalScroll)
-    return
-  if (e.deltaX !== 0) {
-    hasHorizontalScroll = true
-    return
-  }
-  if (!container.value)
-    return
-  if (container.value.scrollLeft <= 0 && e.deltaY <= 0)
-    return
-  if (container.value.scrollLeft >= container.value.scrollWidth - container.value.clientWidth && e.deltaY > 0)
-    return
-  // change vertical scroll to horizontal scroll
-  container.value?.scrollTo({
-    left: container.value.scrollLeft + e.deltaY,
-  })
-  e.preventDefault()
-}
+const { galleryView } = usePreferences()
 </script>
 
 <template>
-  <div
-    ref="container"
-    class="photos flex gap-4 py3" w-screen of-x-auto
-    style="margin-left: calc(var(--prose-margin) * -1); padding-left: var(--prose-margin); padding-right: var(--prose-margin);"
-    @wheel="handleWheel"
-  >
-    <div v-for="photo, idx in photos" :key="idx" :lang="photo.lang">
+  <div class="photos flex gap-4 py-3 w-screen of-x-scroll ml-[calc(calc(min(65ch,100vw)-100vw)/2-1.75rem)] px10">
+    <div v-for="(photo, idx) in photos" :key="photo.rkey" :lang="photo.lang">
       <img
         :src="photo.url"
-        :alt="photo.text"
+        :alt="photo.caption || photo.rkey"
         :data-photo-index="idx"
         loading="lazy"
-        w-full aspect-square object-cover
-        w-80 h-80 max-w-80 max-h-80 min-w-80 min-h-80
+        decoding="async"
+        w-full
+        :class="galleryView === 'contain' ? 'object-contain sm:aspect-square' : 'object-cover aspect-square'"
+        min-w-80 max-w-80
       >
-      <div text-sm op75 mt2>
-        {{ photo.text }}
+      <div v-if="photo.caption" class="text-sm op75 mt2">
+        {{ photo.caption }}
       </div>
     </div>
   </div>

@@ -1,0 +1,21 @@
+[package]
+name = "nokiy-jxl-encoder"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+jxl-encoder = { version = "0.3.4", features = ["jpeg-reencoding", "parallel"] }
+napi = { version = "3", default-features = false, features = ["async", "napi8"] }
+napi-derive = "3"
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

@@ -2,104 +2,82 @@
 
 ## Architecture
 
-Nuxt 4 owns routing, full-site SSR, head metadata and browser hydration. Nitro
-runs on Cloudflare Workers; Nuxt Content 3 queries a D1 content index. Markdown
-in `content/` remains the source of truth for repository pages; the configured
-Outline Collection supplies runtime documents. Existing Vue components, UnoCSS styles,
-URLs, photos and watch data are retained. There is no SPA fallback or page SSG.
+Nuxt 4 (`node-server` Nitro preset on Node 24) owns routing, full-site SSR, head metadata, API endpoints, and browser hydration on Talos Kubernetes (behind Cloudflare proxy).
 
-Node 24 and pnpm 12.15.0 are used for builds. Node native SQLite is used only for
-local content processing; Workers use the `DB` D1 binding. Mermaid SVGs are rendered
-with Pele; photo metadata and share images are also generated in Node during the
-build. Native image libraries never run inside a Worker request.
+The codebase is organized in four layers:
 
-## Development and verification
+- **`shared/schemas/` & `shared/contracts/`**: Versioned Zod v4 ATProto PDS record schemas (`schemaVersion: 2` for `net.nokiy.post`, `net.nokiy.photo`, `net.nokiy.note`, `net.nokiy.comment`), Web DTOs, timeline contracts, and `isValidTargetKey`.
+- **`server/infra/`**: Split PostgreSQL 18 repositories (`posts.repo.ts`, `photos.repo.ts`, `notes.repo.ts`, `link-previews.repo.ts`, `comments.repo.ts`) + in-memory dev repo, ATProto PDS HTTP client with Zod write validation & Bluesky AppView helpers, Pocket ID OIDC PKCE admin authentication (`oidc.ts`), stateless server-side Bluesky OAuth, ALTCHA v2 security helpers, Markdown/Mermaid/Shiki/rich-link/OG link-preview cache renderers, and mixed timeline aggregator.
+- **`server/ingest/`**: External source connectors that ingest exclusively into our ATProto PDS (`pds.nokiy.net`):
+  - **Outline (`server/ingest/outline/`)**: Signed webhooks (`/api/integrations/outline/webhook`) & periodic sync into `net.nokiy.post` (`outline-<uuid>`).
+  - **Telegram Channel (`server/ingest/telegram/`)**: Bot API webhooks (`/api/integrations/telegram/webhook`, verifying `X-Telegram-Bot-Api-Secret-Token`) into `net.nokiy.note` (`tg-<channelId>-<messageId>`), including UTF-16 entity -> Markdown conversion, Sharp WebP + BlurHash media archival into PDS blobs, edit updates, and multi-photo album debouncing via Restate; plus offline Telegram Desktop JSON export CLI (`pnpm notes:import-telegram`).
+- **`server/projections/` & `server/workflows/`**: Restate 1.8.1 Durable Workflows (`PdsRepoSync`, `PhotoAdmin`, `OutlineToPdsSync`, `TelegramIngest`, `TelegramAlbumBuffer`, `ThreadCommentSync`, `AnonymousComment`) plus internal media upload server (`:9081`) that keep PDS authoritative while projecting state into rebuildable PostgreSQL 18 read tables (`nokiy_net_app` remains strictly `SELECT`-only on `nokiy-net-web`).
+
+## Frontend Views
+
+- **`/` (Mixed Timeline)**: Chronological stream merging articles (`post`), daily notes (`note`), and photography (`photo`), with instant `all / posts / notes / photos` filtering.
+- **`/notes` & `/notes/[rkey]`**: Dedicated notes stream with `#tag` filtering, lightbox/video/audio media gallery, clickable spoilers, RSS (`/notes/feed.xml`), and unified anonymous/Bluesky comments.
+- **`/posts` & `/photos`**: Dedicated blog writing & photography gallery views (100% public, zero admin controls or auth checks so public pages stay CDN-cacheable).
+- **`/admin`, `/admin/photos`, `/admin/photos/upload`, `/admin/photos/[rkey]`**: Dedicated operator console served with `Cache-Control: private, no-store` and `X-Robots-Tag: noindex, nofollow` (and backed by `/api/admin/**` + `/api/photos/manage`) for multi-photo upload, EXIF/metadata editing, and deletion.
+
+## Development and local verification
+
+### Fast local dev (in-memory seed, no Docker needed)
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm dev                 # Nuxt development server on port 3333
-pnpm build               # .output/server Worker and .output/public assets
-pnpm preview             # production Worker + local D1 on port 3333
+pnpm dev                 # Nuxt dev server (seeds from seed/posts & photos/)
 pnpm typecheck
-pnpm test                # pure unit tests; HTTP tests require SSR_TEST_URL
-SSR_TEST_URL=http://127.0.0.1:3333 pnpm test
-pnpm exec playwright install chromium
-pnpm test:browser        # against the same running preview
+pnpm test                # Unit tests (Markdown, Pele Mermaid, Outline->PDS, Telegram/Notes, PDS sync, Bsky OAuth, ALTCHA, Shiki)
+pnpm build               # Builds .output/ (Nitro node-server) + dist/server/{restate,migrate}.mjs
 ```
 
-The unused legacy `ListDemos.vue` component is excluded from Nuxt scanning and
-checking because its referenced `demo/data` directory is absent from this repo.
-The rest of the application is checked with Nuxt's generated types.
+### Full local Docker Compose stack (PG18 + real PDS + mock PLC + mock Outline + mock Telegram + Dex OIDC + Restate 1.8.1 + read-only web)
 
-## Production deployment
+```sh
+docker compose up -d --build --wait
+pnpm test:e2e:compose                              # Full E2E: PDS migration, Outline & Telegram webhooks, Dex OIDC PKCE admin photo upload/edit/delete, Restate, PG18, ALTCHA, Bluesky comments, blobs, feeds
+SSR_TEST_URL=http://127.0.0.1:3000 pnpm test       # Full unit + live SSR + Markdown negotiation + Matrix CORS integration tests
+```
 
-The production `nokiy-net-content` D1 database is declared in
-`config/deployment.ts` and bound as `DB` by Nitro's generated Wrangler config.
-The committed ID is a public resource identifier; no credential is committed.
+Local Dex (`http://127.0.0.1:5556/dex`) password-DB accounts for Compose development:
 
-Authenticate Wrangler interactively with an account authorized to manage this
-Worker and D1, configure the separate Outline database and production API key
-using `docs/outline-integration.md`, then run `pnpm run deploy`. The command validates both bindings,
-builds, prepares the Outline D1 schema and deploys `.output/server/wrangler.json`. Keep the Worker name
-`nokiy-net` and its existing custom domain. Workers Builds can continue using
-`pnpm run deploy:check && pnpm build` as the build command, followed by
-`pnpm run outline:db && pnpm exec wrangler deploy --config .output/server/wrangler.json` as the deployment command.
-The production Outline D1 ID is declared alongside the content database in
-`config/deployment.ts`; `NUXT_OUTLINE_D1_ID` optionally overrides it for another environment.
+- Allowed admin user: `nokiy@nokiy.net` / `password`
+- Unauthorized test user (rejected fail-closed with 403): `guest@nokiy.net` / `password`
 
-`NUXT_CONTENT_D1_ID` optionally overrides the declared database for another
-environment. `NUXT_CONTENT_LOCAL_PREVIEW=1` selects a local-only dummy ID for CI;
-it also selects a separate local-only Outline D1 ID. `pnpm run deploy` rejects
-these IDs and rejects reusing the content database for Outline. `pnpm run deploy:check`
-loads `.env` and validates production database IDs without publishing anything.
-Wrangler preview always emulates D1 locally.
-Do not deploy a CI preview artifact by calling Wrangler directly. Nuxt Content
-manages its derived content index from the build's SQL dump; D1 contains article
-content, not accounts or application secrets.
+## Content CLI (PDS publishing & migration)
 
-After deployment, verify HTML, Markdown, assets, feeds, Matrix discovery and
-browser hydration against the real domain before declaring the rollout complete.
+```sh
+pnpm posts:migrate                        # Upsert Markdown articles in seed/posts/ into PDS and trigger Restate sync
+pnpm posts:publish <md>                   # Publish a single Markdown article to PDS
+pnpm photos:migrate                       # Idempotently migrate photos/*.jpg + sidecars (EXIF + display WebP + original) to PDS
+pnpm photos:publish <img> --caption "..." --tags street,tokyo
+pnpm notes:import-telegram <export-dir>   # Idempotently import Telegram Desktop JSON export (result.json + media) into PDS
+pnpm pds:migrate-v2 [--dry-run]           # Idempotently upgrade legacy v1 PDS records in-place to structured Zod v2 schemas
+```
 
-Repository feed content is bundled during builds. Blog RSS, Atom, JSON feeds
-and the sitemap combine both sources at request time.
-Matrix discovery headers are owned by Nuxt `routeRules` and
-exported by Nitro to Workers assets headers; do not add overlapping `_headers`
-rules, which would duplicate `Access-Control-Allow-Origin` and break CORS.
+## Production deployment (Talos Kubernetes)
+
+CI (`.github/workflows/publish-image.yaml`) builds and pushes the Node 24 container image (`ghcr.io/reonokiy/nokiy.net`). Kubernetes manifests, CNPG PostgreSQL 18 cluster, OpenBao `ExternalSecret`s, Restate registration Job, and `NetworkPolicy` definitions live in the companion `talos` repository under `clusters/production/apps/nokiy-net/`.
+
+To enable Pocket ID (`https://id.nokiy.net`) OIDC admin sign-in and Web photo upload/edit/delete in production:
+
+1. Register a Pocket ID OIDC client with callback URL `https://nokiy.net/api/auth/oidc/callback` (PKCE enabled).
+2. Create Kubernetes Secret `nokiy-net-oidc` in namespace `nokiy-net` with keys:
+   - `OIDC_CLIENT_ID`
+   - `OIDC_CLIENT_SECRET`
+3. `nokiy-net-web` reads `OIDC_ISSUER` (`https://id.nokiy.net`), `OIDC_ALLOWED_SUBJECTS`, and `SYNC_INTERNAL_URL` (`http://nokiy-net-sync-internal.nokiy-net.svc.cluster.local:9081`), forwarding photo uploads to `nokiy-net-sync` (`INTERNAL_ADMIN_PORT=9081`) authenticated with `SYNC_API_TOKEN`.
 
 ## Markdown responses
 
-The public agent guide is served at [`/AGENTS.md`](https://nokiy.net/AGENTS.md)
-from `public/AGENTS.md`, with `Content-Type: text/markdown; charset=utf-8`.
-It describes content discovery and Markdown requests for website visitors.
+The public agent guide is served at [`/AGENTS.md`](https://nokiy.net/AGENTS.md) with `Content-Type: text/markdown; charset=utf-8`.
 
 ```sh
 curl -H 'Accept: text/markdown' https://nokiy.net/posts/home-network
+curl -H 'Accept: text/markdown' https://nokiy.net/notes
 ```
 
-HTML is the default. A small Nitro response hook implements standard `Accept`
-quality values, `Vary: Accept`, 406/405 and HEAD behavior. Negotiated pages use
-`Cache-Control: no-store` to prevent shared caches from mixing representations;
-fingerprinted assets retain immutable caching. Markdown is served directly from
-repository and Outline source, independently of the Vue/HTML renderer. Post lists
-and galleries have dedicated Markdown renderers using the same content catalogs
-as the website. Dates, reading times and interface labels are not inserted into
-the body. Code fences, tables, math and Mermaid source are preserved. Unknown pages return
-404 in either format. JSON discovery documents and feeds bypass negotiation.
-Markdown responses start with YAML frontmatter containing `title`, the canonical
-page `url`, and `links` with `rel`, `label`, and a site-relative `url`. These links
-preserve internal header navigation (`navigation`) and the parent-page link
-(`up`) from shared navigation data. Body links remain in place; Outline document
-and attachment destinations are rewritten using the same rules as HTML.
-
-## Outline documents
-
-`/posts` combines repository articles with a configured Outline Collection in
-one Blog timeline. Outline articles use `/posts/<UUID>`.
-Outline uses a server-side API key from a dedicated read-only account, a 24-hour
-content cache, and signed webhook invalidation; content edits require no rebuild.
-Repository articles keep their existing build and publishing flow. See the
-[integration guide](docs/outline-integration.md) and `.env.example` for local
-configuration, the separate production D1 binding, and supported content formats.
+HTML is the default. Negotiated pages return `Vary: Accept` and `Cache-Control: no-store`, starting with YAML frontmatter containing `title`, canonical `url`, and `links` (`navigation` and `up`).
 
 Code is [MIT](./LICENSE); words and images are
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).

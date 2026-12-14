@@ -7,9 +7,8 @@ dayjs.extend(utc)
 
 const usePreferencesStore = defineStore('preferences', () => {
   const isDark = useDark({ storageKey: 'vueuse-color-scheme' })
-  const englishOnly = useLocalStorage('nokiy-english-only', false, { initOnMounted: true })
   const galleryView = useLocalStorage<'cover' | 'contain'>('nokiy-gallery-view', 'cover', { initOnMounted: true })
-  return { isDark, englishOnly, galleryView }
+  return { isDark, galleryView }
 })
 
 export function usePreferences() {
@@ -40,9 +39,13 @@ function toggleDark(event: MouseEvent, isDark: Ref<boolean>) {
     Math.max(x, innerWidth - x),
     Math.max(y, innerHeight - y),
   )
+  document.documentElement.classList.add('theme-transition')
   const transition = document.startViewTransition(async () => {
     isDark.value = !isDark.value
     await nextTick()
+  })
+  transition.finished.catch(() => {}).finally(() => {
+    document.documentElement.classList.remove('theme-transition')
   })
   transition.ready
     .then(() => {

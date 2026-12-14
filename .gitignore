@@ -27,6 +27,8 @@ public/og
 .nuxt
 .output
 .data
+native/jxl-encoder/target
+native/jxl-encoder/*.node
 playwright-report
 test-results
 

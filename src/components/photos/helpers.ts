@@ -1,0 +1,191 @@
+import type { CSSProperties } from 'vue'
+import type { AdaptiveImageFormat, PhotoItem } from '#shared/atproto'
+import dayjs from 'dayjs'
+import utc from 'dayjs/plugin/utc.js'
+
+dayjs.extend(utc)
+
+export interface PhotoExifEntry {
+  label: string
+  value: string
+}
+
+function isSafePlaceholderUrl(value: string): boolean {
+  const trimmed = value.trim()
+  return trimmed.startsWith('data:image/')
+    || trimmed.startsWith('/')
+    || trimmed.startsWith('https://')
+    || trimmed.startsWith('http://')
+}
+
+export function getPhotoPlaceholderStyle(photo: Pick<PhotoItem, 'placeholder'>): CSSProperties {
+  if (!photo.placeholder || !isSafePlaceholderUrl(photo.placeholder))
+    return {}
+  const escaped = photo.placeholder.replace(/"/g, '%22')
+  return {
+    backgroundImage: `url("${escaped}")`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+    filter: 'blur(20px)',
+    transform: 'scale(1.1)',
+  }
+}
+
+export function getPhotoAspectStyle(photo: Pick<PhotoItem, 'width' | 'height'>): CSSProperties {
+  if (!photo.width || !photo.height || photo.width <= 0 || photo.height <= 0)
+    return {}
+  return { aspectRatio: `${photo.width} / ${photo.height}` }
+}
+
+export interface AdaptivePhotoSources {
+  jxl?: string
+  avif?: string
+  webp?: string
+  fallback: string
+}
+
+function isAdaptiveImagePath(url: string): boolean {
+  return url.startsWith('/api/blob/') || url.startsWith('/api/link-preview/thumb/')
+}
+
+export function withBlobImageParams(
+  url: string,
+  options: { width?: number | null, format?: AdaptiveImageFormat },
+): string {
+  if (!url || !isAdaptiveImagePath(url))
+    return url
+
+  const queryIndex = url.indexOf('?')
+  const basePath = queryIndex >= 0 ? url.slice(0, queryIndex) : url
+  const params = new URLSearchParams(queryIndex >= 0 ? url.slice(queryIndex + 1) : '')
+
+  if (options.width === null)
+    params.delete('w')
+  else if (typeof options.width === 'number')
+    params.set('w', String(options.width))
+  if (options.format !== undefined)
+    params.set('f', options.format)
+
+  const qs = params.toString()
+  return qs ? `${basePath}?${qs}` : basePath
+}
+
+export interface PhotoAdaptiveSourceOptions {
+  /** Include full-resolution lossless JXL `<source>` (standalone photo viewing only). Defaults to `true`. */
+  lossless?: boolean
+}
+
+export function getPhotoAdaptiveSources(
+  url: string | undefined,
+  width?: number,
+  options: PhotoAdaptiveSourceOptions = {},
+): AdaptivePhotoSources {
+  if (!url)
+    return { fallback: '' }
+  if (!isAdaptiveImagePath(url))
+    return { fallback: url }
+
+  const includeLosslessJxl = options.lossless ?? true
+
+  return {
+    ...(includeLosslessJxl ? { jxl: withBlobImageParams(url, { width: null, format: 'jxl' }) } : {}),
+    avif: withBlobImageParams(url, { width, format: 'avif' }),
+    webp: withBlobImageParams(url, { width, format: 'webp' }),
+    fallback: withBlobImageParams(url, { width, format: 'jpeg' }),
+  }
+}
+
+export function getPreferredPhotoUrl(
+  url: string | undefined,
+  options: { width?: number, format?: AdaptiveImageFormat } = {},
+): string {
+  if (!url)
+    return ''
+  if (!isAdaptiveImagePath(url))
+    return url
+  if (options.format === 'jxl')
+    return withBlobImageParams(url, { width: null, format: 'jxl' })
+  return withBlobImageParams(url, { width: options.width, format: options.format })
+}
+
+export function extractBlobFormatFromUrl(url?: string): AdaptiveImageFormat | undefined {
+  if (!url)
+    return undefined
+  const match = url.match(/[?&]f=(jxl|avif|webp|jpeg)(?:&|$)/i)
+  return match ? match[1]!.toLowerCase() as AdaptiveImageFormat : undefined
+}
+
+export function getPhotoThumbnailUrl(photo: Pick<PhotoItem, 'url' | 'originalUrl'>): string {
+  const candidate = photo.url || photo.originalUrl || ''
+  if (candidate.startsWith('/api/blob/'))
+    return withBlobImageParams(candidate, { width: 400, format: 'webp' })
+  return candidate
+}
+
+export function formatPhotoDate(photo?: Pick<PhotoItem, 'takenAt' | 'createdAt'> | null): string | undefined {
+  const raw = photo?.takenAt || photo?.createdAt
+  if (!raw)
+    return undefined
+  const parsed = dayjs.utc(raw)
+  return parsed.isValid() ? parsed.format('YYYY-MM-DD') : undefined
+}
+
+export function formatPhotoFullDate(photo?: Pick<PhotoItem, 'takenAt' | 'createdAt'> | null): string | undefined {
+  const raw = photo?.takenAt || photo?.createdAt
+  if (!raw)
+    return undefined
+  const parsed = dayjs.utc(raw)
+  return parsed.isValid() ? parsed.format('MMM D, YYYY') : undefined
+}
+
+export function formatPhotoAperture(raw?: string): string | undefined {
+  const trimmed = raw?.trim()
+  if (!trimmed)
+    return undefined
+  const clean = trimmed.replace(/^f\//i, '')
+  return clean ? `f/${clean}` : undefined
+}
+
+export function formatPhotoShutter(raw?: string): string | undefined {
+  const trimmed = raw?.trim()
+  if (!trimmed)
+    return undefined
+  return /s$/i.test(trimmed) ? trimmed : `${trimmed}s`
+}
+
+export function formatPhotoDimensions(width?: number, height?: number): string | undefined {
+  if (!width || !height || width <= 0 || height <= 0)
+    return undefined
+  return `${width} × ${height}`
+}
+
+export function formatPhotoMegapixels(width?: number, height?: number): string | undefined {
+  if (!width || !height || width <= 0 || height <= 0)
+    return undefined
+  return `${((width * height) / 1_000_000).toFixed(2)} MP`
+}
+
+export function buildPhotoExifEntries(photo?: PhotoItem | null): PhotoExifEntry[] {
+  if (!photo)
+    return []
+
+  const list: PhotoExifEntry[] = []
+  if (photo.camera)
+    list.push({ label: 'Camera', value: photo.camera })
+  if (photo.lens)
+    list.push({ label: 'Lens', value: photo.lens })
+  if (photo.exif.focalLength)
+    list.push({ label: 'Focal', value: String(photo.exif.focalLength) })
+  const aperture = formatPhotoAperture(photo.exif.aperture != null ? String(photo.exif.aperture) : undefined)
+  if (aperture)
+    list.push({ label: 'Aperture', value: aperture })
+  const shutter = formatPhotoShutter(photo.exif.shutter != null ? String(photo.exif.shutter) : undefined)
+  if (shutter)
+    list.push({ label: 'Shutter', value: shutter })
+  if (photo.exif.iso != null)
+    list.push({ label: 'ISO', value: String(photo.exif.iso) })
+  const dimensions = formatPhotoDimensions(photo.width, photo.height)
+  if (dimensions)
+    list.push({ label: 'Size', value: dimensions })
+  return list
+}

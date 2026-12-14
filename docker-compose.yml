@@ -1,0 +1,286 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: nokiy_net
+      POSTGRES_USER: nokiy_net_sync
+      POSTGRES_PASSWORD: local-dev-pg-password
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/01-roles.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U nokiy_net_sync -d nokiy_net]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+  plc:
+    image: node:24-slim
+    command: [node, /app/mock-plc.mjs]
+    volumes:
+      - ./docker/mock-plc.mjs:/app/mock-plc.mjs:ro
+    healthcheck:
+      test: [CMD-SHELL, 'node -e "fetch(''http://127.0.0.1:2582/_health'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  mock-outline:
+    image: node:24-slim
+    environment:
+      MOCK_OUTLINE_PORT: '3002'
+      OUTLINE_API_KEY: local-dev-outline-api-key
+      OUTLINE_WEBHOOK_SIGNING_SECRET: local-dev-outline-webhook-secret
+      OUTLINE_COLLECTION_ID: blog-8L8kxris6V
+      OUTLINE_PUBLIC_URL: http://mock-outline:3002
+    command: [node, /app/mock-outline.mjs]
+    ports:
+      - '127.0.0.1:3002:3002'
+    volumes:
+      - ./docker/mock-outline.mjs:/app/mock-outline.mjs:ro
+    healthcheck:
+      test: [CMD-SHELL, 'node -e "fetch(''http://127.0.0.1:3002/_health'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  mock-telegram:
+    image: node:24-slim
+    environment:
+      MOCK_TELEGRAM_PORT: '3003'
+      TELEGRAM_BOT_TOKEN: local-dev-telegram-bot-token
+      TELEGRAM_WEBHOOK_SECRET: local-dev-telegram-webhook-secret
+      TELEGRAM_CHANNEL_ID: '-1001234567890'
+      TELEGRAM_CHANNEL_USERNAME: kyiono
+    command: [node, /app/mock-telegram.mjs]
+    ports:
+      - '127.0.0.1:3003:3003'
+    volumes:
+      - ./docker/mock-telegram.mjs:/app/mock-telegram.mjs:ro
+    healthcheck:
+      test: [CMD-SHELL, 'node -e "fetch(''http://127.0.0.1:3003/_health'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  dex:
+    image: ghcr.io/dexidp/dex:v2.43.1-alpine
+    command: [dex, serve, /etc/dex/config.yaml]
+    ports:
+      - '127.0.0.1:5556:5556'
+    volumes:
+      - ./docker/dex-config.yaml:/etc/dex/config.yaml:ro
+    healthcheck:
+      test: [CMD-SHELL, 'wget -qO- http://127.0.0.1:5556/dex/.well-known/openid-configuration >/dev/null 2>&1']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  pds:
+    image: ghcr.io/bluesky-social/pds:0.4.5069
+    depends_on:
+      plc:
+        condition: service_healthy
+    environment:
+      PDS_HOSTNAME: pds.test
+      PDS_PORT: '3000'
+      PDS_DATA_DIRECTORY: /pds
+      PDS_BLOBSTORE_DISK_LOCATION: /pds/blocks
+      PDS_BLOB_UPLOAD_LIMIT: '314572800'
+      PDS_DID_PLC_URL: http://plc:2582
+      PDS_JWT_SECRET: local-dev-pds-jwt-secret-0123456789abcdef
+      PDS_ADMIN_PASSWORD: local-dev-pds-admin-password
+      PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      PDS_INVITE_REQUIRED: 'false'
+      PDS_RATE_LIMITS_ENABLED: 'false'
+      PDS_CRAWLERS: ''
+      LOG_ENABLED: 'true'
+    ports:
+      - '127.0.0.1:3001:3000'
+    volumes:
+      - pds_data:/pds
+    healthcheck:
+      test: [CMD-SHELL, 'node -e "fetch(''http://127.0.0.1:3000/xrpc/_health'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  pds-init:
+    image: node:24-slim
+    depends_on:
+      pds:
+        condition: service_healthy
+    environment:
+      PDS_URL: http://pds:3000
+      ENV_OUT_PATH: /shared/pds-accounts.env
+    command: [node, /app/pds-init.mjs]
+    volumes:
+      - ./docker/pds-init.mjs:/app/pds-init.mjs:ro
+      - shared_env:/shared
+
+  restate:
+    image: ghcr.io/restatedev/restate:1.8.1
+    environment:
+      RESTATE_CLUSTER_NAME: nokiy-local
+      RESTATE_BASE_DIR: /restate-data
+    ports:
+      - '127.0.0.1:8080:8080'
+      - '127.0.0.1:9070:9070'
+    volumes:
+      - restate_data:/restate-data
+    healthcheck:
+      test: [CMD-SHELL, 'curl -sf http://127.0.0.1:9070/health || exit 1']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    image: nokiy-net:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://nokiy_net_sync:local-dev-pg-password@postgres:5432/nokiy_net?sslmode=disable
+      DB_READONLY_ROLE: nokiy_net_app
+    command: [node, dist/server/migrate.mjs]
+
+  nokiy-net-sync:
+    image: nokiy-net:local
+    pull_policy: never
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      pds-init:
+        condition: service_completed_successfully
+      mock-outline:
+        condition: service_healthy
+      mock-telegram:
+        condition: service_healthy
+      restate:
+        condition: service_healthy
+    environment:
+      RESTATE_PORT: '9080'
+      INTERNAL_ADMIN_PORT: '9081'
+      SYNC_API_TOKEN: local-dev-sync-token
+      DATABASE_URL: postgresql://nokiy_net_sync:local-dev-pg-password@postgres:5432/nokiy_net?sslmode=disable
+      PDS_INTERNAL_URL: http://pds:3000
+      BSKY_APPVIEW_URL: https://public.api.bsky.app
+      ATPROTO_MAIN_IDENTIFIER: nokiy.pds.test
+      ATPROTO_MAIN_APP_PASSWORD: local-main-password-123
+      OUTLINE_API_URL: http://mock-outline:3002
+      OUTLINE_PUBLIC_URL: http://mock-outline:3002
+      OUTLINE_COLLECTION_ID: blog-8L8kxris6V
+      OUTLINE_API_KEY: local-dev-outline-api-key
+      TELEGRAM_API_BASE_URL: http://mock-telegram:3003
+      TELEGRAM_BOT_TOKEN: local-dev-telegram-bot-token
+      TELEGRAM_WEBHOOK_SECRET: local-dev-telegram-webhook-secret
+      TELEGRAM_CHANNEL_ID: '-1001234567890'
+      TELEGRAM_CHANNEL_USERNAME: kyiono
+      TELEGRAM_ALBUM_DEBOUNCE_SECONDS: '1'
+    volumes:
+      - shared_env:/shared:ro
+    command: [node, --env-file-if-exists=/shared/pds-accounts.env, dist/server/restate.mjs]
+    ports:
+      - '127.0.0.1:9080:9080'
+    healthcheck:
+      test: [CMD-SHELL, 'node -e "fetch(''http://127.0.0.1:9081/health'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"']
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+  restate-register:
+    image: node:24-slim
+    depends_on:
+      restate:
+        condition: service_healthy
+      nokiy-net-sync:
+        condition: service_started
+    command:
+      - node
+      - -e
+      - |
+        (async () => {
+          for (let i = 0; i < 60; i++) {
+            try {
+              const h = await fetch('http://restate:9070/health');
+              if (!h.ok) throw new Error('restate not ready');
+              const res = await fetch('http://restate:9070/deployments', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ uri: 'http://nokiy-net-sync:9080', force: true }),
+              });
+              if (res.ok) {
+                console.log('Registered nokiy-net-sync on Restate:', await res.text());
+                process.exit(0);
+              }
+            } catch {}
+            await new Promise(r => setTimeout(r, 1000));
+          }
+          console.error('Failed to register nokiy-net-sync on Restate');
+          process.exit(1);
+        })();
+
+  nokiy-net-web:
+    image: nokiy-net:local
+    pull_policy: never
+    read_only: true
+    tmpfs:
+      - /tmp:rw,size=256m
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      pds-init:
+        condition: service_completed_successfully
+      dex:
+        condition: service_healthy
+      nokiy-net-sync:
+        condition: service_healthy
+      restate-register:
+        condition: service_completed_successfully
+    environment:
+      PORT: '3000'
+      NITRO_PORT: '3000'
+      NITRO_HOST: 0.0.0.0
+      NUXT_CONTENT_SQLITE_PATH: /tmp/nuxt-content.sqlite
+      MEDIA_CACHE_DIR: /tmp/nokiy-media-cache
+      MEDIA_CACHE_MAX_BYTES: '134217728'
+      SITE_ORIGIN: http://localhost:3000
+      PLC_DIRECTORY_URL: http://plc:2582
+      DATABASE_URL: postgresql://nokiy_net_app:local-dev-app-password@postgres:5432/nokiy_net?sslmode=disable
+      PDS_INTERNAL_URL: http://pds:3000
+      RESTATE_INGRESS_URL: http://restate:8080
+      SYNC_INTERNAL_URL: http://nokiy-net-sync:9081
+      OIDC_ISSUER: http://127.0.0.1:5556/dex
+      OIDC_INTERNAL_URL: http://dex:5556/dex
+      OIDC_CLIENT_ID: local-nokiy-net-web
+      OIDC_CLIENT_SECRET: local-nokiy-net-oidc-secret
+      OIDC_ALLOWED_EMAILS: nokiy@nokiy.net
+      OUTLINE_COLLECTION_ID: blog-8L8kxris6V
+      OUTLINE_WEBHOOK_SIGNING_SECRET: local-dev-outline-webhook-secret
+      TELEGRAM_WEBHOOK_SECRET: local-dev-telegram-webhook-secret
+      TELEGRAM_CHANNEL_ID: '-1001234567890'
+      TELEGRAM_CHANNEL_USERNAME: kyiono
+      SYNC_API_TOKEN: local-dev-sync-token
+      ALTCHA_HMAC_SECRET: local-dev-altcha-hmac-secret-0123456789
+      ALTCHA_MAX_COUNTER: '2000'
+    volumes:
+      - shared_env:/shared:ro
+    command: [node, --env-file-if-exists=/shared/pds-accounts.env, .output/server/index.mjs]
+    ports:
+      - '127.0.0.1:3000:3000'
+    healthcheck:
+      test: [CMD-SHELL, 'node -e "fetch(''http://127.0.0.1:3000/api/health/ready'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"']
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  postgres_data:
+  pds_data:
+  restate_data:
+  shared_env:

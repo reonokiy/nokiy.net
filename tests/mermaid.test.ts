@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { renderMermaidSvg } from '../src/logics/mermaid'
 
 test('Pele renders the existing Chinese topology without a DOM', async () => {
-  const article = await readFile('content/posts/home-network.md', 'utf8')
+  const article = await readFile('seed/posts/home-network.md', 'utf8')
   const source = article.match(/```mermaid\n([\s\S]*?)```/)![1]
   const svg = renderMermaidSvg(source)
   for (const label of ['户外运营商进线', '光猫', '弱电箱', '书房', '其他房间', '客厅', 'WAN VLAN 2', 'LAN VLAN 3'])

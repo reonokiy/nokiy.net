@@ -14,7 +14,8 @@ jobs:
     timeout-minutes: 20
     env:
       NUXT_CONTENT_LOCAL_PREVIEW: '1'
-      WRANGLER_SEND_METRICS: 'false'
+      PORT: '3333'
+      NITRO_PORT: '3333'
       SSR_TEST_URL: http://127.0.0.1:3333
     steps:
       - uses: actions/checkout@v4
@@ -24,14 +25,20 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: |
+          if ! command -v cargo >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+          fi
+          pnpm run build:native
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build
       - run: pnpm typecheck
-      - name: Start local Workers and D1
+      - name: Start Nuxt server
         run: |
-          pnpm preview > /tmp/nokiy-preview.log 2>&1 &
+          pnpm start > /tmp/nokiy-preview.log 2>&1 &
           for attempt in $(seq 1 30); do
-            if curl --fail --silent "$SSR_TEST_URL/" > /dev/null; then exit 0; fi
+            if curl --fail --silent "$SSR_TEST_URL/api/health/live" > /dev/null; then exit 0; fi
             sleep 1
           done
           cat /tmp/nokiy-preview.log

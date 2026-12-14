@@ -1,6 +1,7 @@
 <script setup lang='ts'>
 import { parentPagePath } from '#shared/navigation'
 import { formatDate } from '~/logics'
+import { useViewTransitionTarget } from '~/logics/view-transition'
 
 const { frontmatter } = defineProps({
   frontmatter: {
@@ -9,14 +10,27 @@ const { frontmatter } = defineProps({
   },
 })
 
+const { heroStyle } = useViewTransitionTarget()
+
 const router = useRouter()
 const route = useRoute()
 const content = ref<HTMLDivElement>()
 
-const base = 'https://nokiy.net'
-const shareText = computed(() => `Reading ${base}${route.path}\n\nMy thoughts:`)
-const tweetUrl = computed(() => `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText.value)}`)
-const elkUrl = computed(() => `https://elk.zone/intent/post?text=${encodeURIComponent(shareText.value)}`)
+const backTo = computed(() => parentPagePath(route.path, frontmatter.backLink))
+const backLabel = computed(() => {
+  switch (backTo.value) {
+    case '/posts':
+      return 'Back to posts'
+    case '/notes':
+      return 'Back to notes'
+    case '/photos':
+      return 'Back to photos'
+    case '/':
+      return 'Back to home'
+    default:
+      return 'Back'
+  }
+})
 
 onMounted(() => {
   const navigate = () => {
@@ -77,17 +91,8 @@ onMounted(() => {
 })
 
 const ArtComponent = computed(() => {
-  let art = frontmatter.art
-  if (!art)
-    art = 'dots'
-  if (art === 'random')
-    art = Math.random() > 0.5 ? 'plum' : 'dots'
-  if (!import.meta.env.SSR) {
-    if (art === 'plum')
-      return defineAsyncComponent(() => import('./ArtPlum.vue'))
-    else if (art === 'dots')
-      return defineAsyncComponent(() => import('./ArtDots.vue'))
-  }
+  if (!import.meta.env.SSR && frontmatter.art === 'plum')
+    return defineAsyncComponent(() => import('./ArtPlum.vue'))
   return undefined
 })
 </script>
@@ -103,7 +108,12 @@ const ArtComponent = computed(() => {
     :class="[frontmatter.wrapperClass]"
   >
     <h1 class="mb-0 slide-enter-50">
-      {{ frontmatter.display ?? frontmatter.title }}
+      <span
+        class="inline-block"
+        :style="frontmatter.transitionKey ? heroStyle(frontmatter.transitionKey, 'vt-title') : undefined"
+      >
+        {{ frontmatter.display ?? frontmatter.title }}
+      </span>
     </h1>
     <p
       v-if="frontmatter.date"
@@ -140,21 +150,14 @@ const ArtComponent = computed(() => {
   >
     <slot />
   </article>
+  <div v-if="frontmatter.targetKey" class="prose m-auto mt-16">
+    <CommentSection
+      :target-key="frontmatter.targetKey"
+      :bsky-post-uri="frontmatter.bskyPostUri"
+      :bsky-post-cid="frontmatter.bskyPostCid"
+    />
+  </div>
   <div v-if="route.path !== '/' && !frontmatter.noNav" data-markdown-ignore class="prose m-auto mt-8 mb-8 slide-enter animate-delay-500 print:hidden">
-    <template v-if="frontmatter.duration">
-      <span font-mono op50>> </span>
-      <span op50>comment on </span>
-      <a :href="elkUrl" target="_blank" op50>mastodon</a>
-      <span op25> / </span>
-      <a :href="tweetUrl" target="_blank" op50>twitter</a>
-    </template>
-    <br>
-    <span font-mono op50>> </span>
-    <RouterLink
-      :to="parentPagePath(route.path, frontmatter.backLink)"
-      class="font-mono op50 hover:op75"
-    >
-      cd ..
-    </RouterLink>
+    <BackLink :to="backTo" :label="backLabel" />
   </div>
 </template>

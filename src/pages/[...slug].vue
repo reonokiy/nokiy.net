@@ -1,15 +1,28 @@
 <script setup lang="ts">
+import { getPayloadCachedData } from '~/logics/cache'
+
 const route = useRoute()
-const { data: page } = await useAsyncData(() => `page:${route.path}`, async () => {
-  const source = await queryCollection('pages').path(route.path).first()
-  if (!source)
-    return source
-  const { rawbody: _rawbody, ...page } = source
-  return page
-})
+const { data: page, status } = await useAsyncData(
+  () => `page:${route.path}`,
+  async () => {
+    const source = await queryCollection('pages').path(route.path).first()
+    if (!source)
+      return source
+    const { rawbody: _rawbody, ...page } = source
+    return page
+  },
+  { lazy: true, getCachedData: getPayloadCachedData },
+)
 if (!page.value && import.meta.server)
   setResponseStatus(404)
-const frontmatter = computed(() => page.value || { title: '404 - Page not found', noNav: true })
+const isLoading = computed(() => !page.value && (status.value === 'pending' || status.value === 'idle'))
+const frontmatter = computed(() => {
+  if (page.value)
+    return page.value
+  if (isLoading.value)
+    return { title: 'Nokiy', display: '', art: 'dots' }
+  return { title: '404 - Page not found', noNav: true }
+})
 const fullWidth = computed(() => route.path === '/photos')
 provide('page-toc', computed(() => page.value?.body?.toc?.links || []))
 useHead(() => ({ title: frontmatter.value.title }))
@@ -26,6 +39,7 @@ useSeoMeta({
   <WrapperPost :frontmatter="frontmatter">
     <PostBody :full-width="fullWidth">
       <ContentRenderer v-if="page" :value="page" />
+      <PageLoading v-else-if="isLoading" variant="article" label="Loading page" />
       <p v-else>
         404 — Page not found.
       </p>

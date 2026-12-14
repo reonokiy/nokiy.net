@@ -25,7 +25,7 @@ test('every page returns SSR content and its own metadata under concurrent reque
     if (data.title)
       assert.ok(html.includes(`<title>${data.title}</title>`), path)
     if (path === '/photos')
-      assert.match(html, /<img[^>]+\/_nuxt\/[^>]+>/)
+      assert.match(html, /<img[^>]+api\/blob\/[^>]+>/)
     if (path === '/posts/home-network')
       assert.match(html, /<svg[^>]+pele-flowchart/)
   }))
@@ -48,7 +48,7 @@ test('Markdown, HEAD, negotiation, redirects, 404s and static assets work in Wor
     assert.doesNotMatch(content, /May 20|6min|cd \.\./, path)
     if (path === '/posts/home-network') {
       assert.match(markdown, /```mermaid\n/)
-      const source = matter(await readFile('content/posts/home-network.md', 'utf8'))
+      const source = matter(await readFile('seed/posts/home-network.md', 'utf8'))
       assert.equal(content.trim(), `# ${source.data.title}\n\n${source.content.trim()}`)
     }
 
@@ -58,7 +58,7 @@ test('Markdown, HEAD, negotiation, redirects, 404s and static assets work in Wor
       assert.ok(image)
       const photo = await fetch(new URL(image, base), { method: 'HEAD' })
       assert.equal(photo.status, 200)
-      assert.match(photo.headers.get('content-type')!, /image\/jpeg/)
+      assert.match(photo.headers.get('content-type')!, /image\/(?:webp|jpeg)/)
     }
   }
 

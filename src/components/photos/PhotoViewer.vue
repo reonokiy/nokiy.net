@@ -1,0 +1,664 @@
+<script setup lang="ts">
+import type { CSSProperties } from 'vue'
+import type { AdaptiveImageFormat, PhotoItem } from '#shared/atproto'
+import IconArrowLeft from '~icons/ri/arrow-left-s-line'
+import IconArrowRight from '~icons/ri/arrow-right-s-line'
+import IconClose from '~icons/ri/close-line'
+import { useImageFormatSupport } from '~/logics/image-support'
+import { extractBlobFormatFromUrl, getPreferredPhotoUrl } from './helpers'
+
+const props = defineProps<{
+  open: boolean
+  photos: PhotoItem[]
+  currentIndex: number
+  transitioning?: boolean
+  morphPhoto?: boolean
+}>()
+
+const emit = defineEmits<{
+  close: []
+  indexChange: [index: number]
+}>()
+
+const MIN_SCALE = 1
+const MAX_SCALE = 8
+const ZOOM_STEP = 0.5
+const DOUBLE_CLICK_SCALE = 2.5
+
+const stageRef = ref<HTMLDivElement>()
+const viewerPhotoRef = ref<{ imgRef?: HTMLImageElement }>()
+const viewerImgEl = computed(() => viewerPhotoRef.value?.imgRef)
+const preferredAdaptiveFormat = useState<AdaptiveImageFormat | undefined>('adaptive-photo-format', () => undefined)
+const { preferredFormat } = useImageFormatSupport()
+
+const imageLoaded = ref(false)
+const scale = ref(1)
+const tx = ref(0)
+const ty = ref(0)
+const isInteracting = ref(false)
+const showZoomLevel = ref(false)
+const slideDir = ref<'next' | 'prev'>('next')
+
+const dialogTransitionName = computed(() => (props.transitioning ? '' : 'fade'))
+const photoSlideTransitionName = computed(() =>
+  props.transitioning ? '' : (slideDir.value === 'prev' ? 'viewer-slide-prev' : 'viewer-slide-next'),
+)
+const viewerImgStyle = computed<CSSProperties | undefined>(() =>
+  props.open && props.transitioning && props.morphPhoto ? { viewTransitionName: 'vt-viewer-photo' } : undefined,
+)
+const viewerControlsStyle = computed<CSSProperties | undefined>(() =>
+  props.open && props.transitioning ? { viewTransitionName: 'vt-viewer-controls' } : undefined,
+)
+const viewerFilmstripStyle = computed<CSSProperties | undefined>(() =>
+  props.open && props.transitioning ? { viewTransitionName: 'vt-viewer-filmstrip' } : undefined,
+)
+
+let zoomBadgeTimer: ReturnType<typeof setTimeout> | null = null
+let previousBodyOverflow = ''
+let hasScrollLock = false
+
+const activePointers = new Map<number, { x: number, y: number }>()
+let gestureMode: 'none' | 'pan' | 'swipe' | 'pinch' = 'none'
+let gestureStartX = 0
+let gestureStartY = 0
+let gestureStartTx = 0
+let gestureStartTy = 0
+let hasDragged = false
+let pinchStartDistance = 0
+let pinchStartScale = 1
+let pinchStartMidX = 0
+let pinchStartMidY = 0
+
+const currentPhoto = computed(() => props.photos[props.currentIndex])
+const isZoomed = computed(() => scale.value > 1.02)
+const showFilmstrip = computed(() => props.photos.length > 1 && !isZoomed.value)
+const hasPrevious = computed(() => props.currentIndex > 0)
+const hasNext = computed(() => props.currentIndex < props.photos.length - 1)
+
+const stageImageStyle = computed(() => ({
+  transform: `translate3d(${tx.value}px, ${ty.value}px, 0) scale(${scale.value})`,
+  transition: isInteracting.value ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+}))
+
+function clearZoomTimer() {
+  if (zoomBadgeTimer) {
+    clearTimeout(zoomBadgeTimer)
+    zoomBadgeTimer = null
+  }
+}
+
+function lockBodyScroll() {
+  if (!import.meta.client || hasScrollLock)
+    return
+  previousBodyOverflow = document.body.style.overflow
+  document.body.style.overflow = 'hidden'
+  hasScrollLock = true
+}
+
+function unlockBodyScroll() {
+  if (!import.meta.client || !hasScrollLock)
+    return
+  document.body.style.overflow = previousBodyOverflow
+  hasScrollLock = false
+}
+
+function resetTransform(immediate = true) {
+  isInteracting.value = Boolean(immediate && import.meta.client)
+  scale.value = 1
+  tx.value = 0
+  ty.value = 0
+  showZoomLevel.value = false
+  clearZoomTimer()
+  if (immediate && import.meta.client && typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      isInteracting.value = false
+    })
+  }
+  else {
+    isInteracting.value = false
+  }
+}
+
+function flashZoomBadge() {
+  showZoomLevel.value = true
+  clearZoomTimer()
+  zoomBadgeTimer = setTimeout(() => {
+    showZoomLevel.value = false
+    zoomBadgeTimer = null
+  }, 1600)
+}
+
+function getRenderedBounds(nextScale: number) {
+  const stage = stageRef.value
+  if (!stage)
+    return { maxX: 0, maxY: 0 }
+
+  const rect = stage.getBoundingClientRect()
+  const imgW = currentPhoto.value?.width || viewerImgEl.value?.naturalWidth || rect.width
+  const imgH = currentPhoto.value?.height || viewerImgEl.value?.naturalHeight || rect.height
+  const stageRatio = rect.width / Math.max(1, rect.height)
+  const imgRatio = imgW / Math.max(1, imgH)
+
+  let fittedW = rect.width
+  let fittedH = rect.height
+  if (imgRatio > stageRatio)
+    fittedH = rect.width / imgRatio
+  else
+    fittedW = rect.height * imgRatio
+
+  return {
+    maxX: Math.max(0, (fittedW * nextScale - rect.width) / 2),
+    maxY: Math.max(0, (fittedH * nextScale - rect.height) / 2),
+  }
+}
+
+function clampPan(nextTx: number, nextTy: number, nextScale: number) {
+  if (nextScale <= 1.02)
+    return { x: 0, y: 0 }
+  const { maxX, maxY } = getRenderedBounds(nextScale)
+  return {
+    x: Math.max(-maxX, Math.min(maxX, nextTx)),
+    y: Math.max(-maxY, Math.min(maxY, nextTy)),
+  }
+}
+
+function applyZoom(targetScale: number, focalClientX?: number, focalClientY?: number, animate = true) {
+  const clampedScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, targetScale))
+  isInteracting.value = !animate
+
+  if (clampedScale <= 1.02) {
+    scale.value = 1
+    tx.value = 0
+    ty.value = 0
+    flashZoomBadge()
+    return
+  }
+
+  let nextTx = tx.value
+  let nextTy = ty.value
+
+  if (focalClientX !== undefined && focalClientY !== undefined && stageRef.value) {
+    const rect = stageRef.value.getBoundingClientRect()
+    const dx = focalClientX - (rect.left + rect.width / 2)
+    const dy = focalClientY - (rect.top + rect.height / 2)
+    const ratio = clampedScale / scale.value
+    nextTx = dx - (dx - tx.value) * ratio
+    nextTy = dy - (dy - ty.value) * ratio
+  }
+  else {
+    const ratio = clampedScale / scale.value
+    nextTx = tx.value * ratio
+    nextTy = ty.value * ratio
+  }
+
+  const clampedPan = clampPan(nextTx, nextTy, clampedScale)
+  scale.value = clampedScale
+  tx.value = clampedPan.x
+  ty.value = clampedPan.y
+  flashZoomBadge()
+}
+
+function goPrevious() {
+  if (hasPrevious.value)
+    emit('indexChange', props.currentIndex - 1)
+}
+
+function goNext() {
+  if (hasNext.value)
+    emit('indexChange', props.currentIndex + 1)
+}
+
+function zoomInStep() {
+  applyZoom(Math.round((scale.value + ZOOM_STEP) * 10) / 10, undefined, undefined, true)
+}
+
+function zoomOutStep() {
+  applyZoom(Math.round((scale.value - ZOOM_STEP) * 10) / 10, undefined, undefined, true)
+}
+
+function resetZoom() {
+  applyZoom(1, undefined, undefined, true)
+}
+
+function isInteractiveTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest('button, a, .filmstrip-container'))
+}
+
+function onStageWheel(event: WheelEvent) {
+  if (!props.open || !stageRef.value)
+    return
+  event.preventDefault()
+  const multiplier = Math.min(1.35, Math.max(0.7, Math.exp(-event.deltaY * 0.0022)))
+  applyZoom(scale.value * multiplier, event.clientX, event.clientY, false)
+}
+
+function onStageDblClick(event: MouseEvent) {
+  if (isInteractiveTarget(event.target))
+    return
+  if (isZoomed.value)
+    applyZoom(1, undefined, undefined, true)
+  else
+    applyZoom(DOUBLE_CLICK_SCALE, event.clientX, event.clientY, true)
+}
+
+function onStageClick(event: MouseEvent) {
+  if (isInteractiveTarget(event.target))
+    return
+  if (hasDragged) {
+    hasDragged = false
+    return
+  }
+  if (isZoomed.value || event.target === viewerImgEl.value)
+    return
+  emit('close')
+}
+
+function onStagePointerDown(event: PointerEvent) {
+  if (isInteractiveTarget(event.target))
+    return
+  if (event.pointerType === 'mouse' && event.button !== 0)
+    return
+
+  hasDragged = false
+  activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+
+  if (activePointers.size === 2) {
+    const pts = [...activePointers.values()]
+    const p1 = pts[0]!
+    const p2 = pts[1]!
+    gestureMode = 'pinch'
+    isInteracting.value = true
+    pinchStartDistance = Math.hypot(p2.x - p1.x, p2.y - p1.y)
+    pinchStartScale = scale.value
+    pinchStartMidX = (p1.x + p2.x) / 2
+    pinchStartMidY = (p1.y + p2.y) / 2
+    stageRef.value?.setPointerCapture?.(event.pointerId)
+    return
+  }
+
+  if (activePointers.size === 1) {
+    gestureStartX = event.clientX
+    gestureStartY = event.clientY
+    gestureStartTx = tx.value
+    gestureStartTy = ty.value
+    if (isZoomed.value) {
+      gestureMode = 'pan'
+      isInteracting.value = true
+      stageRef.value?.setPointerCapture?.(event.pointerId)
+    }
+    else if (event.pointerType === 'touch') {
+      gestureMode = 'swipe'
+      stageRef.value?.setPointerCapture?.(event.pointerId)
+    }
+    else {
+      gestureMode = 'none'
+      activePointers.delete(event.pointerId)
+    }
+  }
+}
+
+function onStagePointerMove(event: PointerEvent) {
+  if (!activePointers.has(event.pointerId))
+    return
+  activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+
+  if (gestureMode === 'pinch' && activePointers.size >= 2 && pinchStartDistance > 0) {
+    hasDragged = true
+    const pts = [...activePointers.values()]
+    const p1 = pts[0]!
+    const p2 = pts[1]!
+    const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y)
+    const midX = (p1.x + p2.x) / 2
+    const midY = (p1.y + p2.y) / 2
+    const nextScale = pinchStartScale * (dist / pinchStartDistance)
+    applyZoom(nextScale, pinchStartMidX, pinchStartMidY, false)
+    if (scale.value > 1.02) {
+      const clamped = clampPan(tx.value + (midX - pinchStartMidX) * 0.25, ty.value + (midY - pinchStartMidY) * 0.25, scale.value)
+      tx.value = clamped.x
+      ty.value = clamped.y
+    }
+    pinchStartMidX = midX
+    pinchStartMidY = midY
+    return
+  }
+
+  if (gestureMode === 'pan') {
+    const dx = event.clientX - gestureStartX
+    const dy = event.clientY - gestureStartY
+    if (Math.hypot(dx, dy) > 5)
+      hasDragged = true
+    const clamped = clampPan(gestureStartTx + dx, gestureStartTy + dy, scale.value)
+    tx.value = clamped.x
+    ty.value = clamped.y
+  }
+}
+
+function onStagePointerEnd(event: PointerEvent) {
+  const prev = activePointers.get(event.pointerId)
+  activePointers.delete(event.pointerId)
+
+  if (gestureMode === 'swipe' && prev && !isZoomed.value && props.photos.length > 1) {
+    const dx = event.clientX - gestureStartX
+    const dy = event.clientY - gestureStartY
+    if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      hasDragged = true
+      if (dx > 0)
+        goPrevious()
+      else
+        goNext()
+    }
+  }
+
+  if (activePointers.size === 0) {
+    gestureMode = 'none'
+    isInteracting.value = false
+  }
+}
+
+function syncViewerImgLoaded() {
+  const el = viewerImgEl.value
+  imageLoaded.value = Boolean(el?.complete && el.naturalWidth > 0)
+}
+
+function waitForImageReady(timeoutMs = 120): Promise<void> {
+  if (!import.meta.client)
+    return Promise.resolve()
+  const el = viewerImgEl.value
+  if (!el)
+    return Promise.resolve()
+  if (el.complete && el.naturalWidth > 0) {
+    syncViewerImgLoaded()
+    return Promise.resolve()
+  }
+  return new Promise((resolve) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const finish = () => {
+      if (settled)
+        return
+      settled = true
+      if (timer)
+        clearTimeout(timer)
+      el.removeEventListener('load', finish)
+      el.removeEventListener('error', finish)
+      syncViewerImgLoaded()
+      resolve()
+    }
+    timer = setTimeout(finish, timeoutMs)
+    el.addEventListener('load', finish, { once: true })
+    el.addEventListener('error', finish, { once: true })
+  })
+}
+
+function preloadAdjacentPhotos() {
+  if (!import.meta.client || !props.open)
+    return
+  const format = preferredFormat.value
+    ?? extractBlobFormatFromUrl(viewerImgEl.value?.currentSrc)
+    ?? preferredAdaptiveFormat.value
+  if (!format)
+    return
+  for (const candidate of [props.photos[props.currentIndex - 1], props.photos[props.currentIndex + 1]]) {
+    const rawSrc = candidate?.url || candidate?.originalUrl
+    if (rawSrc) {
+      const img = new Image()
+      img.src = getPreferredPhotoUrl(rawSrc, { width: 2400, format })
+    }
+  }
+}
+
+watch(() => props.open, (isOpen) => {
+  if (!import.meta.client)
+    return
+  if (isOpen) {
+    lockBodyScroll()
+    preloadAdjacentPhotos()
+  }
+  else {
+    clearZoomTimer()
+    activePointers.clear()
+    gestureMode = 'none'
+    hasDragged = false
+    resetTransform(true)
+    unlockBodyScroll()
+  }
+}, { immediate: true })
+
+watch(() => props.open, (isOpen) => {
+  if (import.meta.client && isOpen)
+    syncViewerImgLoaded()
+}, { immediate: true, flush: 'post' })
+
+watch(() => props.currentIndex, (nextIndex, prevIndex) => {
+  if (typeof prevIndex === 'number' && nextIndex !== prevIndex)
+    slideDir.value = nextIndex < prevIndex ? 'prev' : 'next'
+  activePointers.clear()
+  gestureMode = 'none'
+  hasDragged = false
+  resetTransform(true)
+  preloadAdjacentPhotos()
+})
+
+watch(preferredFormat, () => {
+  if (props.open)
+    preloadAdjacentPhotos()
+})
+
+defineExpose({
+  isZoomed,
+  waitForImageReady,
+})
+
+onMounted(() => {
+  useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+    if (!props.open)
+      return
+    const target = event.target as HTMLElement | null
+    if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable))
+      return
+    if (event.metaKey || event.ctrlKey || event.altKey)
+      return
+
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      emit('close')
+    }
+    else if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      goPrevious()
+    }
+    else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      goNext()
+    }
+    else if (event.key === '+' || event.key === '=') {
+      event.preventDefault()
+      zoomInStep()
+    }
+    else if (event.key === '-' || event.key === '_') {
+      event.preventDefault()
+      zoomOutStep()
+    }
+    else if (event.key === '0') {
+      event.preventDefault()
+      resetZoom()
+    }
+  })
+})
+
+onUnmounted(() => {
+  clearZoomTimer()
+  unlockBodyScroll()
+})
+</script>
+
+<template>
+  <ClientOnly>
+    <Teleport to="body">
+      <Transition :name="dialogTransitionName" :css="!transitioning">
+        <div
+          v-if="open && currentPhoto"
+          ref="stageRef"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="currentPhoto.caption || 'Photo viewer'"
+          class="fixed inset-0 z-500 bg-[#050505] text-white select-none flex items-center justify-center overflow-hidden touch-none"
+          :class="isZoomed ? (isInteracting ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'"
+          @wheel="onStageWheel"
+          @dblclick="onStageDblClick"
+          @click="onStageClick"
+          @pointerdown="onStagePointerDown"
+          @pointermove="onStagePointerMove"
+          @pointerup="onStagePointerEnd"
+          @pointercancel="onStagePointerEnd"
+        >
+          <div
+            class="relative w-full h-full flex items-center justify-center will-change-transform origin-center pointer-events-none"
+            :class="showFilmstrip ? 'p-4 pb-26 sm:p-10 sm:pb-28' : 'p-4 pb-12 sm:p-10 sm:pb-12'"
+            :style="stageImageStyle"
+          >
+            <Transition
+              :name="photoSlideTransitionName"
+              :css="!transitioning"
+              mode="out-in"
+              @before-enter="syncViewerImgLoaded"
+            >
+              <AdaptivePhoto
+                ref="viewerPhotoRef"
+                :key="currentPhoto.rkey"
+                :src="currentPhoto.originalUrl || currentPhoto.url"
+                :blob-width="2400"
+                :alt="currentPhoto.caption || currentPhoto.rkey"
+                :width="currentPhoto.width"
+                :height="currentPhoto.height"
+                :draggable="false"
+                :img-style="viewerImgStyle"
+                :img-class="[
+                  'no-preview relative z-1 max-w-full max-h-full w-auto h-auto object-contain m-0! select-none pointer-events-auto transition-opacity duration-150',
+                  isZoomed ? '' : 'cursor-zoom-in',
+                  imageLoaded ? 'opacity-100' : 'opacity-0',
+                ].join(' ')"
+                @load="imageLoaded = true"
+                @error="imageLoaded = true"
+              />
+            </Transition>
+          </div>
+
+          <div
+            class="fixed inset-0 z-30 pointer-events-none"
+            :style="viewerControlsStyle"
+          >
+            <button
+              type="button"
+              aria-label="Close photo viewer"
+              class="fixed top-4 right-4 z-30 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition"
+              @pointerdown.stop
+              @click="emit('close')"
+            >
+              <IconClose class="w-5 h-5" aria-hidden="true" />
+            </button>
+
+            <button
+              v-if="photos.length > 1 && hasPrevious && !isZoomed"
+              type="button"
+              aria-label="Previous photo"
+              class="fixed left-3 sm:left-6 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition"
+              @pointerdown.stop
+              @click="goPrevious"
+            >
+              <IconArrowLeft class="w-5 h-5" aria-hidden="true" />
+            </button>
+
+            <button
+              v-if="photos.length > 1 && hasNext && !isZoomed"
+              type="button"
+              aria-label="Next photo"
+              class="fixed right-3 sm:right-6 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition"
+              @pointerdown.stop
+              @click="goNext"
+            >
+              <IconArrowRight class="w-5 h-5" aria-hidden="true" />
+            </button>
+
+            <Transition name="fade">
+              <div
+                v-if="showZoomLevel"
+                data-testid="viewer-zoom-badge"
+                class="fixed left-5 z-25 text-xs font-mono tabular-nums text-white/75 bg-black/45 px-2 py-0.5 rounded pointer-events-none"
+                :class="showFilmstrip ? 'bottom-18 sm:bottom-20' : 'bottom-4'"
+              >
+                {{ scale.toFixed(1) }}x
+              </div>
+            </Transition>
+
+            <div
+              v-if="currentPhoto.caption || photos.length > 1"
+              class="fixed right-5 z-25 text-xs text-white/65 flex items-center gap-3 max-w-[70vw] pointer-events-none"
+              :class="showFilmstrip ? 'bottom-18 sm:bottom-20' : 'bottom-4'"
+            >
+              <span v-if="currentPhoto.caption" class="truncate">{{ currentPhoto.caption }}</span>
+              <span v-if="photos.length > 1" class="font-mono tabular-nums opacity-75 shrink-0">{{ currentIndex + 1 }} / {{ photos.length }}</span>
+            </div>
+          </div>
+
+          <PhotoFilmstrip
+            v-if="showFilmstrip"
+            :photos="photos"
+            :current-index="currentIndex"
+            tone="dark"
+            class="fixed bottom-0 inset-x-0 z-30"
+            :style="viewerFilmstripStyle"
+            @select="emit('indexChange', $event)"
+            @pointerdown.stop
+            @click.stop
+          />
+        </div>
+      </Transition>
+    </Teleport>
+  </ClientOnly>
+</template>
+
+<style scoped>
+.viewer-slide-next-leave-active,
+.viewer-slide-prev-leave-active {
+  transition:
+    opacity 0.095s cubic-bezier(0.25, 1, 0.5, 1),
+    transform 0.095s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.viewer-slide-next-enter-active,
+.viewer-slide-prev-enter-active {
+  transition:
+    opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.viewer-slide-next-leave-to {
+  opacity: 0;
+  transform: translate3d(-16px, 0, 0) scale(0.985);
+}
+
+.viewer-slide-next-enter-from {
+  opacity: 0;
+  transform: translate3d(20px, 0, 0) scale(0.992);
+}
+
+.viewer-slide-prev-leave-to {
+  opacity: 0;
+  transform: translate3d(16px, 0, 0) scale(0.985);
+}
+
+.viewer-slide-prev-enter-from {
+  opacity: 0;
+  transform: translate3d(-20px, 0, 0) scale(0.992);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .viewer-slide-next-leave-active,
+  .viewer-slide-prev-leave-active,
+  .viewer-slide-next-enter-active,
+  .viewer-slide-prev-enter-active {
+    transition: none;
+  }
+}
+</style>

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import matter from 'gray-matter'
-import { negotiateContentType } from '../server/utils/accept'
-import { markdownPage, markdownPhotoGallery, markdownPostList } from '../server/utils/markdown'
-import { outlineMarkdown } from '../server/utils/outline/markdown'
+import { negotiateContentType } from '../server/infra/markdown/accept'
+import { markdownPage, markdownPhotoGallery, markdownPostList } from '../server/infra/markdown/page'
+import { outlineMarkdown } from '../server/ingest/outline/markdown'
 import { formatDate } from '../src/logics'
 
 test('article dates do not change between server and browser timezones', () => {
@@ -45,7 +45,7 @@ test('content negotiation preserves browser defaults and respects quality and ex
 
 test('repository Markdown preserves source, diagrams, math, footnotes and code without page metadata', async () => {
   for (const file of ['home-network', 'use-yubikey-in-wsl2', 'forward-1password-ssh-socket-to-wsl']) {
-    const source = matter(await readFile(`content/posts/${file}.md`, 'utf8'))
+    const source = matter(await readFile(`seed/posts/${file}.md`, 'utf8'))
     const output = markdownPage({ path: `/posts/${file}`, title: source.data.title, body: source.content })
     const { data, content } = matter(output)
     assert.equal(content.trim(), `# ${source.data.title}\n\n${source.content.trim()}`)
@@ -67,6 +67,7 @@ test('navigation and parent relationships come from shared data and body links s
   assert.deepEqual(data.links, [
     { rel: 'navigation', label: 'Nokiy home', url: '/' },
     { rel: 'navigation', label: 'Blog', url: '/posts' },
+    { rel: 'navigation', label: 'Notes', url: '/notes' },
     { rel: 'navigation', label: 'Photos', url: '/photos' },
     { rel: 'navigation', label: 'RSS', url: '/feed.xml' },
     { rel: 'up', label: 'Parent page', url: '/photos' },

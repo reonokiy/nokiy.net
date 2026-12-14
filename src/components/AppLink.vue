@@ -14,7 +14,7 @@ const isExternalLink = computed(() => {
   <a v-if="isExternalLink" v-bind="$attrs" :href="to" target="_blank">
     <slot />
   </a>
-  <RouterLink v-else v-bind="$props">
+  <NuxtLink v-else v-bind="$props">
     <slot />
-  </RouterLink>
+  </NuxtLink>
 </template>
