@@ -1,5 +1,6 @@
 import type { WebFontsProcessor } from '@unocss/preset-web-fonts'
 import { createHash } from 'node:crypto'
+import dns from 'node:dns'
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -12,6 +13,52 @@ import {
   presetWind3,
   transformerDirectives,
 } from 'unocss'
+
+// Avoid Node 24 Happy Eyeballs IPv6 connect timeouts on CI/Docker runners when
+// localizing Google Fonts at build time.
+dns.setDefaultResultOrder('ipv4first')
+
+const FONT_FETCH_CONCURRENCY = 8
+const FONT_FETCH_RETRIES = 4
+let activeFontFetches = 0
+const fontFetchQueue: Array<() => void> = []
+
+async function withFontFetchSlot<T>(task: () => Promise<T>): Promise<T> {
+  if (activeFontFetches >= FONT_FETCH_CONCURRENCY) {
+    await new Promise<void>(resolveSlot => fontFetchQueue.push(resolveSlot))
+  }
+  activeFontFetches++
+  try {
+    return await task()
+  }
+  finally {
+    activeFontFetches--
+    fontFetchQueue.shift()?.()
+  }
+}
+
+async function resilientFontFetch(input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]): Promise<Response> {
+  return withFontFetchSlot(async () => {
+    let lastError: unknown
+    for (let attempt = 1; attempt <= FONT_FETCH_RETRIES; attempt++) {
+      try {
+        const res = await fetch(input, {
+          ...init,
+          signal: init?.signal ?? AbortSignal.timeout(15_000),
+        })
+        if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 429))
+          return res
+        lastError = new Error(`HTTP ${res.status} fetching font`)
+      }
+      catch (err) {
+        lastError = err
+      }
+      if (attempt < FONT_FETCH_RETRIES)
+        await new Promise(resolveWait => setTimeout(resolveWait, 250 * attempt))
+    }
+    throw lastError
+  })
+}
 
 /**
  * Google Fonts serves Noto Sans SC / JP subsets through extensionless `/l/font?kit=...`
@@ -38,11 +85,10 @@ function createExtensionlessFontLocalizer(): WebFontsProcessor {
 
         if (!existsSync(localPath)) {
           try {
-            const res = await fetch(remoteUrl, {
+            const res = await resilientFontFetch(remoteUrl, {
               headers: {
                 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
               },
-              signal: AbortSignal.timeout(15_000),
             })
             if (!res.ok)
               return
@@ -122,7 +168,14 @@ export default defineConfig({
           italic: true,
         },
       },
-      processors: [createLocalFontProcessor(), createExtensionlessFontLocalizer()],
+      timeouts: {
+        warning: 5_000,
+        failure: 30_000,
+      },
+      processors: [
+        createLocalFontProcessor({ fetch: resilientFontFetch as typeof fetch }),
+        createExtensionlessFontLocalizer(),
+      ],
     }),
   ],
   transformers: [
