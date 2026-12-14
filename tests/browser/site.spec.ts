@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const pages = ['/', '/posts', '/photos', '/posts/home-network']
+const pages = ['/', '/posts', '/notes', '/photos', '/posts/home-network']
 for (const path of pages) {
   test(`hydrates ${path} without browser errors`, async ({ page }) => {
     const errors: string[] = []
@@ -17,8 +17,8 @@ for (const path of pages) {
     await page.waitForTimeout(600)
     expect(errors).toEqual([])
     if (path === '/') {
-      await expect(page.locator('article .i-carbon-at')).toBeEmpty()
-      expect(await page.locator('article .i-carbon-at').evaluate(el => getComputedStyle(el).maskImage)).not.toBe('none')
+      await expect(page.locator('.mixed-timeline')).toBeVisible()
+      expect(await page.locator('.mixed-timeline a.item').count()).toBeGreaterThan(0)
     }
     if (path === '/posts/home-network') {
       await expect(page.locator('.mermaid-render svg')).toContainText('户外运营商进线')
@@ -34,7 +34,7 @@ for (const path of pages) {
 test('client navigation, theme and image preview work', async ({ page }) => {
   await page.goto('/')
   await page.waitForFunction(() => !!(document.querySelector('#__nuxt') as any)?.__vue_app__)
-  await page.getByRole('link', { name: 'writing', exact: true }).click()
+  await page.getByTitle('Blog', { exact: true }).click()
   await expect(page).toHaveURL(/\/posts$/)
   await expect(page.getByRole('link', { name: /用纯神经网络实现/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Show Hidden' })).toHaveCount(0)
@@ -42,10 +42,12 @@ test('client navigation, theme and image preview work', async ({ page }) => {
   await expect(page.locator('html')).toHaveClass(/dark/)
   await page.getByTitle('Photos', { exact: true }).click()
   await expect(page).toHaveURL(/\/photos$/)
-  await page.locator('article img').first().click()
-  await expect(page.locator('img[object-contain]')).toBeVisible()
+  await page.locator('article a').first().click()
+  await expect(page).toHaveURL(/\/photos\/[^/]+$/)
+  await page.locator('article .photos.cursor-zoom-in').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.locator('img[object-contain]')).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
 for (const colorScheme of ['light', 'dark'] as const) {

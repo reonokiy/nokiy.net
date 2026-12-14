@@ -3,22 +3,60 @@ import { renderOutline } from '../../server/ingest/outline/render'
 
 const id = '22222222-2222-4222-8222-222222222222'
 const childId = '33333333-3333-4333-8333-333333333333'
-const documents = [
-  { id, source: 'outline', title: 'Outline guide', path: `/posts/${id}`, parentId: null, date: '2026-10-24T12:00:00Z', type: 'blog' },
-  { id: childId, source: 'outline', title: 'Nested guide', path: `/posts/${childId}`, parentId: id, date: '2026-10-23T12:00:00Z', type: 'blog' },
-  { id: 'repo', source: 'repo', title: 'Repository guide', path: '/posts/home-network', date: '2024-10-24', type: 'blog' },
+const posts = [
+  {
+    rkey: `outline-${id}`,
+    slug: id,
+    path: `/posts/${id}`,
+    title: 'Outline guide',
+    lang: 'zh',
+    type: 'blog',
+    tags: [],
+    hidden: false,
+    source: 'outline' as const,
+    outlineId: id,
+    publishedAt: '2026-10-24T12:00:00Z',
+    updatedAt: '2026-10-24T12:00:00Z',
+  },
+  {
+    rkey: `outline-${childId}`,
+    slug: childId,
+    path: `/posts/${childId}`,
+    title: 'Nested guide',
+    lang: 'zh',
+    type: 'blog',
+    tags: [],
+    hidden: false,
+    source: 'outline' as const,
+    outlineId: childId,
+    publishedAt: '2026-10-23T12:00:00Z',
+    updatedAt: '2026-10-23T12:00:00Z',
+  },
+  {
+    rkey: 'home-network',
+    slug: 'home-network',
+    path: '/posts/home-network',
+    title: 'Repository guide',
+    lang: 'zh',
+    type: 'blog',
+    tags: [],
+    hidden: false,
+    source: 'pds' as const,
+    publishedAt: '2024-10-24T00:00:00Z',
+    updatedAt: '2024-10-24T00:00:00Z',
+  },
 ]
 
 test('Blog merges both sources by publication date and opens Outline articles', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
-  await page.route('**/api/documents', route => route.fulfill({ json: { documents, outline: 'connected' } }))
-  await page.route(`**/api/documents/${id}`, route => route.fulfill({
+  await page.route('**/api/posts?*', route => route.fulfill({ json: { items: posts } }))
+  await page.route(`**/api/posts/${id}`, route => route.fulfill({
     json: {
-      ...documents[0],
-      sourceUrl: 'https://docs.nokiy.net/doc/test',
-      updatedAt: '2026-10-24T12:00:00Z',
-      html: '<h2 id="h-heading">Runtime heading</h2><p>Read directly from Outline.</p>',
+      ...posts[0],
+      cid: 'bafyreitestoutline1',
+      contentMd: '## Runtime heading\n\nRead directly from Outline.',
+      renderedHtml: '<h2 id="h-heading">Runtime heading</h2><p>Read directly from Outline.</p>',
       toc: [{ id: 'h-heading', text: 'Runtime heading', depth: 2 }],
     },
   }))
@@ -57,7 +95,7 @@ test('old document paths redirect to the shared posts namespace', async ({ reque
 })
 
 test('Outline and repository articles share desktop and mobile presentation', async ({ page }) => {
-  await page.route('**/api/documents', route => route.fulfill({ json: { documents, outline: 'connected' } }))
+  await page.route('**/api/posts?*', route => route.fulfill({ json: { items: posts } }))
   const rendered = await renderOutline({
     id,
     title: 'Outline guide',
@@ -67,10 +105,17 @@ test('Outline and repository articles share desktop and mobile presentation', as
     updatedAt: '2026-10-24T12:00:00Z',
     text: 'A paragraph with `inline code`.\n\n| First | Second |\n| --- | --- |\n| A | B |\n\n```ts\nconst answer = 42\n```\n\n```mermaid\nflowchart LR\n  A --> B\n```',
   }, [], 'https://docs.nokiy.net')
-  await page.route(`**/api/documents/${id}`, route => route.fulfill({
-    json: { ...documents[0], ...rendered, lang: 'zh' },
+  await page.route(`**/api/posts/${id}`, route => route.fulfill({
+    json: {
+      ...posts[0],
+      cid: 'bafyreitestoutline2',
+      contentMd: '',
+      renderedHtml: rendered.html,
+      toc: rendered.toc,
+      lang: 'zh',
+    },
   }))
-  const selectors = ['main h1', 'main > .prose p', 'article > .prose', 'article p', 'article p code', 'article table', 'article .mermaid-figure', 'article .mermaid-render']
+  const selectors = ['main h1', 'main .prose p', 'article > .prose', 'article p', 'article p code', 'article table', 'article .mermaid-figure', 'article .mermaid-render']
   async function presentation() {
     return Promise.all(selectors.map(selector => page.locator(selector).first().evaluate((element) => {
       const style = getComputedStyle(element)
