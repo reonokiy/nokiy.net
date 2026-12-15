@@ -5,7 +5,7 @@ import IconArrowLeft from '~icons/ri/arrow-left-s-line'
 import IconArrowRight from '~icons/ri/arrow-right-s-line'
 import IconClose from '~icons/ri/close-line'
 import { useImageFormatSupport } from '~/logics/image-support'
-import { extractBlobFormatFromUrl, getPreferredPhotoUrl } from './helpers'
+import { extractBlobFormatFromUrl, getPhotoPlaceholderStyle, getPreferredPhotoUrl } from './helpers'
 
 const props = defineProps<{
   open: boolean
@@ -39,9 +39,23 @@ const isInteracting = ref(false)
 const showZoomLevel = ref(false)
 const slideDir = ref<'next' | 'prev'>('next')
 
+const currentPhoto = computed(() => props.photos[props.currentIndex])
 const dialogTransitionName = computed(() => (props.transitioning ? '' : 'fade'))
 const photoSlideTransitionName = computed(() =>
   props.transitioning ? '' : (slideDir.value === 'prev' ? 'viewer-slide-prev' : 'viewer-slide-next'),
+)
+const viewerFrameStyle = computed<CSSProperties | undefined>(() => {
+  const photo = currentPhoto.value
+  if (!photo?.width || !photo?.height || photo.width <= 0 || photo.height <= 0)
+    return undefined
+  const ratio = photo.width / photo.height
+  return {
+    aspectRatio: `${photo.width} / ${photo.height}`,
+    width: `min(100cqw, calc(100cqh * ${ratio.toFixed(6)}))`,
+  }
+})
+const viewerPlaceholderStyle = computed<CSSProperties>(() =>
+  currentPhoto.value ? getPhotoPlaceholderStyle(currentPhoto.value) : {},
 )
 const viewerImgStyle = computed<CSSProperties | undefined>(() =>
   props.open && props.transitioning && props.morphPhoto ? { viewTransitionName: 'vt-viewer-photo' } : undefined,
@@ -69,16 +83,19 @@ let pinchStartScale = 1
 let pinchStartMidX = 0
 let pinchStartMidY = 0
 
-const currentPhoto = computed(() => props.photos[props.currentIndex])
 const isZoomed = computed(() => scale.value > 1.02)
 const showFilmstrip = computed(() => props.photos.length > 1 && !isZoomed.value)
 const hasPrevious = computed(() => props.currentIndex > 0)
 const hasNext = computed(() => props.currentIndex < props.photos.length - 1)
 
-const stageImageStyle = computed(() => ({
-  transform: `translate3d(${tx.value}px, ${ty.value}px, 0) scale(${scale.value})`,
-  transition: isInteracting.value ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
-}))
+const stageImageStyle = computed<CSSProperties | undefined>(() => {
+  if (!isZoomed.value && !isInteracting.value && tx.value === 0 && ty.value === 0)
+    return undefined
+  return {
+    transform: `translate3d(${tx.value}px, ${ty.value}px, 0) scale(${scale.value})`,
+    transition: isInteracting.value ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+  }
+})
 
 function clearZoomTimer() {
   if (zoomBadgeTimer) {
@@ -248,7 +265,7 @@ function onStageClick(event: MouseEvent) {
     hasDragged = false
     return
   }
-  if (isZoomed.value || event.target === viewerImgEl.value)
+  if (isZoomed.value || event.target === viewerImgEl.value || (event.target instanceof Element && event.target.closest('.viewer-photo-frame')))
     return
   emit('close')
 }
@@ -513,35 +530,53 @@ onUnmounted(() => {
           @pointercancel="onStagePointerEnd"
         >
           <div
-            class="relative w-full h-full flex items-center justify-center will-change-transform origin-center pointer-events-none"
-            :class="showFilmstrip ? 'p-4 pb-26 sm:p-10 sm:pb-28' : 'p-4 pb-12 sm:p-10 sm:pb-12'"
+            class="relative w-full h-full flex items-center justify-center origin-center pointer-events-none"
+            :class="[
+              showFilmstrip ? 'p-4 pb-26 sm:p-10 sm:pb-28' : 'p-4 pb-12 sm:p-10 sm:pb-12',
+              isZoomed || isInteracting ? 'will-change-transform' : '',
+            ]"
             :style="stageImageStyle"
           >
-            <Transition
-              :name="photoSlideTransitionName"
-              :css="!transitioning"
-              mode="out-in"
-              @before-enter="syncViewerImgLoaded"
-            >
-              <AdaptivePhoto
-                ref="viewerPhotoRef"
-                :key="currentPhoto.rkey"
-                :src="currentPhoto.originalUrl || currentPhoto.url"
-                :blob-width="2400"
-                :alt="currentPhoto.caption || currentPhoto.rkey"
-                :width="currentPhoto.width"
-                :height="currentPhoto.height"
-                :draggable="false"
-                :img-style="viewerImgStyle"
-                :img-class="[
-                  'no-preview relative z-1 max-w-full max-h-full w-auto h-auto object-contain m-0! select-none pointer-events-auto transition-opacity duration-150',
-                  isZoomed ? '' : 'cursor-zoom-in',
-                  imageLoaded ? 'opacity-100' : 'opacity-0',
-                ].join(' ')"
-                @load="imageLoaded = true"
-                @error="imageLoaded = true"
-              />
-            </Transition>
+            <div class="viewer-stage-bounds relative w-full h-full flex items-center justify-center">
+              <Transition
+                :name="photoSlideTransitionName"
+                :css="!transitioning"
+                @before-enter="syncViewerImgLoaded"
+              >
+                <div
+                  :key="currentPhoto.rkey"
+                  class="viewer-photo-frame relative isolate overflow-hidden flex items-center justify-center pointer-events-auto"
+                  :class="viewerFrameStyle ? '' : 'max-w-full max-h-full'"
+                  :style="[viewerFrameStyle, viewerImgStyle]"
+                >
+                  <div
+                    v-if="currentPhoto.placeholder"
+                    aria-hidden="true"
+                    class="absolute inset-0 z-0 pointer-events-none transition-opacity duration-200"
+                    :class="imageLoaded ? 'opacity-0' : 'opacity-100'"
+                    :style="viewerPlaceholderStyle"
+                  />
+                  <AdaptivePhoto
+                    ref="viewerPhotoRef"
+                    :src="currentPhoto.originalUrl || currentPhoto.url"
+                    :blob-width="2400"
+                    :alt="currentPhoto.caption || currentPhoto.rkey"
+                    :width="currentPhoto.width"
+                    :height="currentPhoto.height"
+                    :draggable="false"
+                    :img-class="[
+                      viewerFrameStyle
+                        ? 'no-preview relative z-1 block w-full h-full object-contain m-0! select-none transition-opacity duration-150'
+                        : 'no-preview relative z-1 block max-w-full max-h-full w-auto h-auto object-contain m-0! select-none transition-opacity duration-150',
+                      isZoomed ? '' : 'cursor-zoom-in',
+                      imageLoaded || !currentPhoto.placeholder ? 'opacity-100' : 'opacity-0',
+                    ].join(' ')"
+                    @load="imageLoaded = true"
+                    @error="imageLoaded = true"
+                  />
+                </div>
+              </Transition>
+            </div>
           </div>
 
           <div
@@ -619,38 +654,46 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.viewer-stage-bounds {
+  container-type: size;
+}
+
 .viewer-slide-next-leave-active,
 .viewer-slide-prev-leave-active {
+  position: absolute;
+  z-index: 1;
   transition:
-    opacity 0.095s cubic-bezier(0.25, 1, 0.5, 1),
-    transform 0.095s cubic-bezier(0.25, 1, 0.5, 1);
+    opacity 0.15s cubic-bezier(0.25, 1, 0.5, 1),
+    transform 0.18s cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 .viewer-slide-next-enter-active,
 .viewer-slide-prev-enter-active {
+  position: relative;
+  z-index: 2;
   transition:
-    opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .viewer-slide-next-leave-to {
   opacity: 0;
-  transform: translate3d(-16px, 0, 0) scale(0.985);
+  transform: translate3d(-14px, 0, 0);
 }
 
 .viewer-slide-next-enter-from {
   opacity: 0;
-  transform: translate3d(20px, 0, 0) scale(0.992);
+  transform: translate3d(16px, 0, 0);
 }
 
 .viewer-slide-prev-leave-to {
   opacity: 0;
-  transform: translate3d(16px, 0, 0) scale(0.985);
+  transform: translate3d(14px, 0, 0);
 }
 
 .viewer-slide-prev-enter-from {
   opacity: 0;
-  transform: translate3d(-20px, 0, 0) scale(0.992);
+  transform: translate3d(-16px, 0, 0);
 }
 
 @media (prefers-reduced-motion: reduce) {

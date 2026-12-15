@@ -14,13 +14,13 @@ This document defines the mandatory browser verification standards for **nokiy.n
 
 Every UI change must satisfy all of the following gates before being considered complete:
 
-| Gate                           | Target / Threshold                                                                         | What to Verify                                                                                      |
-| ------------------------------ | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| **Zero Flicker / Flash**       | 0 blank/black frames during route, tab, thread, lightbox, or theme transitions             | Simultaneous cross-fade; no sequential fade-out gap; no same-thread full-page transition flash.     |
-| **Zero Ghosting / Snapping**   | 0 mismatched shared-element text/layout morphs; 0 `SubNav` vertical teleports              | `vt-photo` only morphs identical photos; `forward`/`back` captures `.vt-main` cleanly at `y=88px`.  |
-| **Zero Layout Shift (CLS)**    | `CLS <= 0.01` (target `0.000`) per route & interaction                                     | Images reserve exact aspect-ratio boxes; 0-comment pages emit 0 skeleton rows; threads avoid jumps. |
-| **Zero Jank / Stutter**        | Smooth, responsive transitions; no hydration warnings or console errors                    | No main-thread stalls, no redundant config/comment refetches, zero console/page errors.             |
-| **Design Language Compliance** | Strictly flat, borderless planar aesthetic ([`docs/design-system.md`](./design-system.md)) | 0 floating boxes, 0 shadows, 0 `backdrop-blur`, 0 stacked horizontal/vertical divider lines.        |
+| Gate                           | Target / Threshold                                                                                  | What to Verify                                                                                                                                                                              |
+| ------------------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Zero Flicker / Flash**       | 0 blank/black frames during route, tab, thread, lightbox, or theme transitions                      | Simultaneous cross-fade; no sequential fade-out gap; no same-thread full-page transition flash.                                                                                             |
+| **Zero Ghosting / Snapping**   | 0 mismatched shared-element text/layout morphs; 0 `SubNav`/`AdminNav` vertical/horizontal teleports | `vt-photo` / `vt-viewer-photo` only morph identical photos; viewport-bounded `root` preserves scroll position; pinned chrome stays stationary; scroll restores before new snapshot capture. |
+| **Zero Layout Shift (CLS)**    | `CLS <= 0.01` (target `0.000`) per route & interaction                                              | Images reserve exact aspect-ratio boxes; 0-comment pages emit 0 skeleton rows; threads avoid jumps.                                                                                         |
+| **Zero Jank / Stutter**        | Smooth, responsive transitions; no hydration warnings or console errors                             | No main-thread stalls, no redundant config/comment refetches, zero console/page errors.                                                                                                     |
+| **Design Language Compliance** | Strictly flat, borderless planar aesthetic ([`docs/design-system.md`](./design-system.md))          | 0 floating boxes, 0 shadows, 0 `backdrop-blur`, 0 stacked horizontal/vertical divider lines.                                                                                                |
 
 ---
 
@@ -54,9 +54,9 @@ Screenshots alone are **never sufficient** for UI changes. You MUST also record 
 1. **Top-level section tabs**: `/` (`All`) → `/posts` → `/notes` → `/photos` → `/` (verify `SubNav` stays rock-solid with zero vertical shift).
 2. **Timeline / List → Note detail → Back → Repeat click**: click different notes (including a note with a tall image ancestor and link card), go back, and click again (verify zero blank flash, zero `SubNav` collision, zero ancestor jump).
 3. **In-thread note-to-note switching**: on `/notes/[rkey]`, click between ancestor and reply notes inside the same thread (verify smooth in-place opacity focus shift with zero full-page transition flash).
-4. **Photo gallery → Photo detail → Fullscreen `PhotoViewer` lightbox**: open a photo from `/photos`, scroll to EXIF/Histogram/Comments, open & close the lightbox, and step next/previous.
-5. **Article navigation**: `/` or `/posts` → `/posts/[slug]` → back.
-6. **Interactive controls & theme toggle**: switch `Anonymous` / `Bluesky` comment tabs, focus inputs, toggle dark/light theme, and open/close any modified admin/UI popovers.
+4. **Photo gallery → Photo detail → Fullscreen `PhotoViewer` lightbox**: open a photo (including a scrolled below-the-fold photo on mobile `390×844`), scroll to EXIF/Histogram/Comments, open & close the lightbox, and step Previous/Next (including slugged photos).
+5. **Article & note lightboxes + query filters**: `/` or `/posts` → `/posts/[slug]` (including prose image lightbox) → back; `/notes` image lightbox open/close and `#hashtag` query filter transition; `/photos` tag/date filter clear transition.
+6. **Interactive controls & theme toggle**: switch `Anonymous` / `Bluesky` comment tabs, focus inputs, toggle dark/light theme (including rapid double-tap), and open/close any modified admin/UI popovers.
 
 ---
 
@@ -89,4 +89,5 @@ SSR_TEST_URL=http://127.0.0.1:3333 pnpm run test:browser
 
 ## 4. Changelog
 
+- **2026-12-15**: Added mobile (`390×844`) scrolled-page View Transition checks, `NoteMediaGrid` / prose lightbox morph verification, same-path filter transitions, slugged photo Previous/Next direction checks, and rapid theme-toggle concurrency assertions.
 - **2026-12-14**: Created dedicated UI & browser testing specification mandating multi-location click-flow video recordings, screenshots, zero jank/flicker/CLS gates, multi-network throttling tests, and full light/dark theme coverage after every UI change.

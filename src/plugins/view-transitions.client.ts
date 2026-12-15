@@ -1,36 +1,156 @@
-import type { NoteDetail } from '#shared/atproto'
-import { consumeSkipNextViewTransition, extractDetailTransitionKey, resolveNavigationTransition, useViewTransitionTarget } from '~/logics/view-transition'
+import type { NoteDetail, PhotoItem } from '#shared/atproto'
+import type { PersistentNavKind, ViewTransitionDirection } from '~/logics/view-transition'
+import { findCachedNoteDetail } from '~/logics/cache'
+import {
+  applyPendingScrollTarget,
+  beginExclusiveTransition,
+  canUseViewTransitions,
+  consumeHintedNavigationDirection,
+  consumePendingTransitionScroll,
+  consumeSkipNextViewTransition,
+  consumeSkipNextViewTransitionHero,
+  extractDetailTransitionKey,
+  isPairInActiveNoteThread,
+  resolveNavigationTransition,
+  setPendingTransitionScrollActive,
+  useViewTransitionTarget,
+} from '~/logics/view-transition'
+
+interface PendingNavState {
+  id: number
+  pathChanged: boolean
+  queryChanged: boolean
+  dir: ViewTransitionDirection
+  targetKey: string | null
+  pinHeader: boolean
+  persistentNav: PersistentNavKind
+}
+
+function isElementInViewport(el: Element): boolean {
+  const rect = el.getBoundingClientRect()
+  return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight
+}
+
+function findHeroElement(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-vt-hero="vt-photo"]')
+}
+
+function waitForHeroElementImage(el: HTMLElement, timeoutMs = 80): Promise<void> {
+  const img = el.tagName === 'IMG' ? el as HTMLImageElement : el.querySelector('img')
+  if (!img)
+    return Promise.resolve()
+  if (img.complete && img.naturalWidth > 0)
+    return Promise.resolve()
+
+  return new Promise((resolve) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const finish = () => {
+      if (settled)
+        return
+      settled = true
+      if (timer)
+        clearTimeout(timer)
+      img.removeEventListener('load', finish)
+      img.removeEventListener('error', finish)
+      resolve()
+    }
+    timer = setTimeout(finish, timeoutMs)
+    img.addEventListener('load', finish, { once: true })
+    img.addEventListener('error', finish, { once: true })
+  })
+}
 
 export default defineNuxtPlugin((nuxtApp) => {
   const router = useRouter()
   const { setTransitionTarget } = useViewTransitionTarget()
 
   let isPopstate = false
+  let hasUAVisualTransition = false
   let navId = 0
-  let transitionOwnerNavId = 0
+  let activeNavId = 0
+  let activeNavDir: ViewTransitionDirection | null = null
+  let pendingNav: PendingNavState | null = null
+  let activeTransition: ViewTransition | null = null
+  let activeTargetKey: string | null = null
+  let finishTransition: (() => void) | null = null
+  let abortTransition: ((reason?: unknown) => void) | null = null
+  let pendingQueryFinish: (() => void) | null = null
+  let releaseScope: (() => void) | null = null
 
-  function cleanup() {
+  function cleanupRootClasses() {
     const root = document.documentElement
     root.classList.remove('vt-nav')
     delete root.dataset.vtDir
+    delete root.dataset.vtPinHeader
+    delete root.dataset.vtPinNav
     setTransitionTarget(null)
+    activeTargetKey = null
+    activeNavDir = null
   }
 
-  function isInSameNoteThread(fromKey: string | null, toKey: string | null): boolean {
+  function resetLifecycle() {
+    setPendingTransitionScrollActive(false)
+    pendingNav = null
+    activeTransition = null
+    finishTransition = null
+    abortTransition = null
+    pendingQueryFinish = null
+    const release = releaseScope
+    releaseScope = null
+    release?.()
+  }
+
+  function cleanup() {
+    cleanupRootClasses()
+    resetLifecycle()
+  }
+
+  function abortActiveTransition() {
+    const current = activeTransition
+    const abort = abortTransition
+    activeTransition = null
+    finishTransition = null
+    abortTransition = null
+    pendingQueryFinish = null
+    setPendingTransitionScrollActive(false)
+    consumePendingTransitionScroll()
+    try {
+      abort?.()
+    }
+    catch {}
+    try {
+      current?.skipTransition()
+    }
+    catch {}
+  }
+
+  function isInSameNoteThread(fromPath: string, toPath: string): boolean {
+    const fromKey = extractDetailTransitionKey(fromPath)
+    const toKey = extractDetailTransitionKey(toPath)
     if (!fromKey?.startsWith('note:') || !toKey?.startsWith('note:') || fromKey === toKey)
       return false
+
     const fromRkey = fromKey.slice('note:'.length)
     const toRkey = toKey.slice('note:'.length)
-    const fromDetail = nuxtApp.payload.data[`note:${fromRkey}`] as NoteDetail | undefined
+
+    if (isPairInActiveNoteThread(fromRkey, toRkey))
+      return true
+
+    const fromDetail = (nuxtApp.payload.data[`note:${fromRkey}`] as NoteDetail | undefined)
+      ?? findCachedNoteDetail(fromRkey, nuxtApp)?.detail
     if (fromDetail && Array.isArray(fromDetail.ancestors)) {
       if (fromDetail.ancestors.some(item => item.rkey === toRkey) || fromDetail.replies?.some(item => item.rkey === toRkey))
         return true
     }
-    const toDetail = nuxtApp.payload.data[`note:${toRkey}`] as NoteDetail | undefined
+
+    const toDetail = (nuxtApp.payload.data[`note:${toRkey}`] as NoteDetail | undefined)
+      ?? findCachedNoteDetail(toRkey, nuxtApp)?.detail
     if (toDetail && Array.isArray(toDetail.ancestors)) {
       if (toDetail.ancestors.some(item => item.rkey === fromRkey) || toDetail.replies?.some(item => item.rkey === fromRkey))
         return true
     }
+
     return false
   }
 
@@ -62,71 +182,250 @@ export default defineNuxtPlugin((nuxtApp) => {
 
   window.addEventListener('popstate', (event) => {
     isPopstate = true
-    if ((event as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition)
+    const uaVisual = Boolean((event as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition)
+    hasUAVisualTransition = uaVisual
+    if (uaVisual) {
+      abortActiveTransition()
       cleanup()
+    }
   })
 
   router.beforeEach(async (to, from) => {
     const wasPopstate = isPopstate
+    const wasUAVisual = hasUAVisualTransition
     isPopstate = false
-    const root = document.documentElement
+    hasUAVisualTransition = false
 
-    if (to.path !== from.path)
+    const skipAll = consumeSkipNextViewTransition()
+    const skipHero = consumeSkipNextViewTransitionHero()
+    const hintedDir = consumeHintedNavigationDirection()
+
+    if (from.matched.length === 0)
+      return
+
+    const root = document.documentElement
+    const pathChanged = to.path !== from.path
+    const queryChanged = !pathChanged && to.fullPath.split('#')[0] !== from.fullPath.split('#')[0]
+
+    if (pathChanged)
       root.classList.add('no-sliding')
 
-    if (consumeSkipNextViewTransition()) {
-      to.meta.viewTransition = false
+    // Respect Safari swipe-back / UA visual transitions and explicit skip flags without touching transition DOM state.
+    if (skipAll || wasUAVisual || (!pathChanged && !queryChanged)) {
+      pendingNav = null
+      abortActiveTransition()
       cleanup()
       return
     }
 
-    // Switching focus between notes in the same thread should update smoothly in-place without flashing the whole page.
-    const fromKey = extractDetailTransitionKey(from.path)
-    const toKey = extractDetailTransitionKey(to.path)
-    if (isInSameNoteThread(fromKey, toKey)) {
-      to.meta.viewTransition = false
+    // Switching focus between notes in the same thread updates smoothly in-place without flashing the page.
+    if (pathChanged && isInSameNoteThread(from.path, to.path)) {
+      pendingNav = null
+      abortActiveTransition()
       cleanup()
       return
     }
 
-    if (to.meta.viewTransition === false)
-      delete to.meta.viewTransition
-
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (to.path === from.path || !document.startViewTransition || reducedMotion)
+    if (!canUseViewTransitions()) {
+      pendingNav = null
       return
+    }
+
+    const galleryPayload = nuxtApp.payload.data['photos-gallery'] as { items?: PhotoItem[] } | undefined
+    const photoOrder = Array.isArray(galleryPayload?.items)
+      ? galleryPayload.items.map(item => ({ rkey: item.rkey, slug: item.slug }))
+      : undefined
+
+    const resolved = resolveNavigationTransition(from.path, to.path, wasPopstate, photoOrder, {
+      queryChanged,
+      hintedDir,
+    })
+
+    let targetKey = skipHero ? null : resolved.targetKey
+    const atTop = window.scrollY <= 2
+    const pinHeader = atTop && !wasPopstate
+    const persistentNav = atTop && !wasPopstate ? resolved.persistentNav : null
+
+    // Replace any previously active transition cleanly before applying new root attributes.
+    abortActiveTransition()
+    cleanupRootClasses()
 
     navId += 1
-    const galleryPayload = nuxtApp.payload.data['photos-gallery'] as { items?: Array<{ rkey?: string }> } | undefined
-    const photoOrder = Array.isArray(galleryPayload?.items)
-      ? galleryPayload.items.map(item => item.rkey).filter((r): r is string => Boolean(r))
-      : undefined
-    const { dir, targetKey } = resolveNavigationTransition(from.path, to.path, wasPopstate, photoOrder)
-    root.classList.add('vt-nav')
-    root.dataset.vtDir = dir
-    setTransitionTarget(targetKey)
+    const currentId = navId
+    releaseScope = beginExclusiveTransition('nav', () => {
+      abortActiveTransition()
+      cleanupRootClasses()
+      pendingNav = null
+    })
 
-    if (targetKey)
+    root.classList.add('vt-nav')
+    root.dataset.vtDir = resolved.dir
+    if (pinHeader)
+      root.dataset.vtPinHeader = '1'
+    if (persistentNav)
+      root.dataset.vtPinNav = persistentNav
+
+    setTransitionTarget(targetKey)
+    if (targetKey) {
       await nextTick()
+      const oldHero = findHeroElement()
+      if (oldHero && !isElementInViewport(oldHero)) {
+        targetKey = null
+        setTransitionTarget(null)
+        await nextTick()
+      }
+    }
+
+    // Guard against a newer navigation superseding this one during nextTick.
+    if (navId !== currentId)
+      return
+
+    pendingNav = {
+      id: currentId,
+      pathChanged,
+      queryChanged,
+      dir: resolved.dir,
+      targetKey,
+      pinHeader,
+      persistentNav,
+    }
   })
 
-  nuxtApp.hook('page:view-transition:start', (transition) => {
-    const ownerId = navId
-    transitionOwnerNavId = ownerId
+  router.beforeResolve(async (to) => {
+    const nav = pendingNav
+    pendingNav = null
+    if (!nav || to.matched.length === 0 || !canUseViewTransitions())
+      return
+
+    finishTransition?.()
+    setPendingTransitionScrollActive(nav.pathChanged)
+
+    const updateDone = new Promise<void>((resolve, reject) => {
+      finishTransition = () => {
+        finishTransition = null
+        abortTransition = null
+        resolve()
+      }
+      abortTransition = (reason) => {
+        finishTransition = null
+        abortTransition = null
+        reject(reason)
+      }
+    })
+
+    let changeRoute!: () => void
+    const readyToCommit = new Promise<void>((resolve) => {
+      changeRoute = resolve
+    })
+
+    const update = () => {
+      changeRoute()
+      return updateDone
+    }
+
+    let transition: ViewTransition
+    try {
+      transition = document.startViewTransition(update)
+    }
+    catch {
+      setPendingTransitionScrollActive(false)
+      cleanup()
+      return
+    }
+
+    activeTransition = transition
+    activeNavId = nav.id
+    activeNavDir = nav.dir
+    activeTargetKey = nav.targetKey
+
+    if (nav.queryChanged) {
+      const done = finishTransition
+      pendingQueryFinish = () => {
+        pendingQueryFinish = null
+        done?.()
+      }
+    }
+
+    transition.ready.catch(() => {})
     transition.finished.catch(() => {}).finally(() => {
-      if (navId === ownerId)
+      if (activeNavId === nav.id && navId === nav.id)
         cleanup()
     })
+
+    await nuxtApp.callHook('page:view-transition:start', transition)
+    return readyToCommit
   })
 
-  nuxtApp.hook('page:finish', () => {
+  router.afterEach((_to, _from, failure) => {
+    if (failure) {
+      pendingNav = null
+      abortActiveTransition()
+      cleanup()
+      return
+    }
+
+    if (pendingQueryFinish) {
+      const finish = pendingQueryFinish
+      pendingQueryFinish = null
+      void nextTick().then(() => nextTick()).then(() => {
+        finish()
+      })
+    }
+  })
+
+  nuxtApp.hook('page:finish', async () => {
     isPopstate = false
-    if (transitionOwnerNavId !== navId)
+    hasUAVisualTransition = false
+
+    const finish = finishTransition
+    if (finish) {
+      const pendingScroll = consumePendingTransitionScroll()
+      setPendingTransitionScrollActive(false)
+      if (pendingScroll)
+        applyPendingScrollTarget(pendingScroll)
+
+      await nextTick()
+
+      if (activeTargetKey) {
+        const newHero = findHeroElement()
+        if (newHero && !isElementInViewport(newHero)) {
+          setTransitionTarget(null)
+          activeTargetKey = null
+          await nextTick()
+        }
+        else if (newHero && activeNavDir === 'back') {
+          // On back navigation, cached gallery thumbnails decode within ~1 frame; avoid blocking forward transitions.
+          await waitForHeroElementImage(newHero, 24)
+        }
+      }
+
+      finish()
+      return
+    }
+
+    const pendingScroll = consumePendingTransitionScroll()
+    setPendingTransitionScrollActive(false)
+    if (pendingScroll)
+      applyPendingScrollTarget(pendingScroll)
+
+    if (activeNavId !== navId)
       cleanup()
   })
 
   router.onError(() => {
     isPopstate = false
+    hasUAVisualTransition = false
+    abortActiveTransition()
+    cleanup()
+  })
+
+  nuxtApp.hook('app:error', () => {
+    abortActiveTransition()
+    cleanup()
+  })
+
+  nuxtApp.hook('vue:error', () => {
+    abortActiveTransition()
     cleanup()
   })
 })

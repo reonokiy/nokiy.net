@@ -7,6 +7,7 @@ import {
   isUnauthorizedError,
 } from '~/logics/admin-auth'
 import { findCachedPhoto } from '~/logics/cache'
+import { skipNextViewTransitionHeroOnce } from '~/logics/view-transition'
 
 const route = useRoute()
 const router = useRouter()
@@ -53,6 +54,7 @@ async function handleSaved() {
 }
 
 async function handleDeleted() {
+  skipNextViewTransitionHeroOnce()
   await router.push('/admin/photos')
 }
 

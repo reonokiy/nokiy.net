@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { setResponseHeader } from 'h3'
+import { skipNextViewTransitionOnce } from '~/logics/view-transition'
 
 if (import.meta.server) {
   const event = useRequestEvent()
@@ -7,6 +8,9 @@ if (import.meta.server) {
     setResponseHeader(event, 'Cache-Control', 'private, no-store')
     setResponseHeader(event, 'X-Robots-Tag', 'noindex, nofollow')
   }
+}
+else {
+  skipNextViewTransitionOnce()
 }
 
 await navigateTo('/admin/photos', { replace: true, redirectCode: 302 })

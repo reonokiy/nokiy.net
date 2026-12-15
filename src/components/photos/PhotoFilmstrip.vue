@@ -84,7 +84,7 @@ onUnmounted(() => {
     <div
       ref="scrollContainerRef"
       class="filmstrip-scroll relative overflow-x-auto flex items-center gap-2"
-      :class="tone === 'dark' ? 'px-3 py-2.5 sm:px-4' : 'py-1'"
+      :class="tone === 'dark' ? 'px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-4' : 'py-1'"
     >
       <button
         v-for="(photo, idx) in photos"

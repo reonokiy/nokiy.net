@@ -46,7 +46,7 @@ const emit = defineEmits<{
 const nuxtApp = useNuxtApp()
 const adminAuth = useAdminAuth()
 const tagSuggestions = usePhotoTagSuggestions()
-const { heroStyle } = useViewTransitionTarget()
+const { isPhotoTarget, photoHeroStyle } = useViewTransitionTarget()
 
 const { data: configData } = useFetch<SiteRuntimeConfig>('/api/config', {
   key: 'site-runtime-config',
@@ -316,7 +316,8 @@ onUnmounted(() => {
     <div class="py-5 sm:py-8 px-4 sm:px-8 flex justify-center">
       <div
         class="relative isolate overflow-hidden rounded-sm bg-zinc-100/60 dark:bg-zinc-900/60 w-fit max-w-full max-h-56vh flex items-center justify-center"
-        :style="[frameStyle, heroStyle(`admin-photo:${photo.rkey}`, 'vt-photo')]"
+        :data-vt-hero="isPhotoTarget('admin-photo', photo) ? 'vt-photo' : undefined"
+        :style="[frameStyle, photoHeroStyle('admin-photo', photo, 'vt-photo')]"
       >
         <div
           v-if="photo.placeholder"

@@ -5,7 +5,7 @@ import IconArrowLeft from '~icons/ri/arrow-left-s-line'
 import IconArrowRight from '~icons/ri/arrow-right-s-line'
 import IconBluesky from '~icons/ri/bluesky-line'
 import IconHashtag from '~icons/ri/hashtag'
-import { bskyPostWebUrl, buildPhotoTargetKey, DEFAULT_BSKY_HANDLE, DEFAULT_SITE_ORIGIN, getPhotoPath, getPhotoPathSegment } from '#shared/atproto'
+import { bskyPostWebUrl, buildPhotoTargetKey, DEFAULT_BSKY_HANDLE, DEFAULT_SITE_ORIGIN, getPhotoPath } from '#shared/atproto'
 import {
   extractBlobFormatFromUrl,
   getPhotoPlaceholderStyle,
@@ -14,12 +14,18 @@ import {
 } from '~/components/photos/helpers'
 import { findCachedPhoto, getPayloadCachedData } from '~/logics/cache'
 import { useImageFormatSupport } from '~/logics/image-support'
-import { skipNextViewTransitionOnce, useViewTransitionTarget } from '~/logics/view-transition'
+import {
+  beginExclusiveTransition,
+  canUseViewTransitions,
+  hintNextNavigationDirection,
+  skipNextViewTransitionOnce,
+  useViewTransitionTarget,
+} from '~/logics/view-transition'
 
 const route = useRoute()
 const router = useRouter()
 const rkey = computed(() => String(route.params.rkey || ''))
-const { heroStyle } = useViewTransitionTarget()
+const { heroStyle, isPhotoTarget, photoHeroStyle } = useViewTransitionTarget()
 
 const { data: configData } = useFetch<SiteRuntimeConfig>('/api/config', {
   key: 'site-runtime-config',
@@ -75,6 +81,7 @@ const viewerVtState = ref<'idle' | 'opening' | 'closing'>('idle')
 const viewerMorphPhoto = ref(false)
 let viewerVtSeq = 0
 let activeViewerTransition: ViewTransition | null = null
+let releaseViewerScope: (() => void) | null = null
 
 const targetKey = computed(() => activePhoto.value ? buildPhotoTargetKey(activePhoto.value.rkey) : '')
 const siteOrigin = computed(() => configData.value?.siteOrigin || DEFAULT_SITE_ORIGIN)
@@ -94,8 +101,13 @@ const frameStyle = computed<CSSProperties>(() => {
 const heroFrameTransitionStyle = computed<CSSProperties | undefined>(() => {
   if (viewerVtState.value !== 'idle' && viewerMorphPhoto.value && !viewerOpen.value)
     return { viewTransitionName: 'vt-viewer-photo' }
-  return heroStyle(`photo:${activePhoto.value ? getPhotoPathSegment(activePhoto.value) : rkey.value}`, 'vt-photo')
+  if (activePhoto.value)
+    return photoHeroStyle('photo', activePhoto.value, 'vt-photo')
+  return heroStyle(`photo:${rkey.value}`, 'vt-photo')
 })
+const isHeroRouteTarget = computed(() =>
+  Boolean(activePhoto.value && isPhotoTarget('photo', activePhoto.value)),
+)
 
 const { y: scrollY } = useWindowScroll()
 const hasTitleHeader = computed(() => Boolean(activePhoto.value?.caption || bskyUrl.value))
@@ -136,9 +148,7 @@ const nextPhoto = computed(() => {
 })
 
 function canUseViewerTransition(): boolean {
-  if (!import.meta.client || typeof document.startViewTransition !== 'function')
-    return false
-  return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  return canUseViewTransitions()
 }
 
 function isHeroInViewport(): boolean {
@@ -185,6 +195,9 @@ function cleanupViewerTransition(seq?: number) {
   activeViewerTransition = null
   viewerVtState.value = 'idle'
   viewerMorphPhoto.value = false
+  const release = releaseViewerScope
+  releaseViewerScope = null
+  release?.()
   if (import.meta.client) {
     const root = document.documentElement
     root.classList.remove('vt-viewer')
@@ -221,6 +234,9 @@ async function openViewer() {
 
   const seq = ++viewerVtSeq
   const morph = isHeroInViewport()
+  releaseViewerScope = beginExclusiveTransition('viewer', () => {
+    void interruptViewerTransition()
+  })
   viewerRkey.value = activePhoto.value.rkey
   viewerMorphPhoto.value = morph
   viewerVtState.value = 'opening'
@@ -239,6 +255,7 @@ async function openViewer() {
         await viewerRef.value?.waitForImageReady?.(120)
     })
     activeViewerTransition = transition
+    transition.ready.catch(() => {})
     await transition.finished
   }
   catch {
@@ -282,6 +299,9 @@ async function handleViewerClose() {
 
   const seq = ++viewerVtSeq
   const canMorph = !viewerRef.value?.isZoomed && (targetSwitched || isHeroInViewport())
+  releaseViewerScope = beginExclusiveTransition('viewer', () => {
+    void interruptViewerTransition()
+  })
   viewerMorphPhoto.value = canMorph
   viewerVtState.value = 'closing'
   const root = document.documentElement
@@ -305,6 +325,7 @@ async function handleViewerClose() {
         await waitForHeroImageReady(120)
     })
     activeViewerTransition = transition
+    transition.ready.catch(() => {})
     await transition.finished
   }
   catch {
@@ -429,6 +450,7 @@ onUnmounted(() => {
             :key="`frame:${activePhoto.rkey}`"
             class="photos relative isolate overflow-hidden rounded-sm mx-auto max-w-[min(100%,56rem)] max-h-[calc(100svh-14rem)] bg-zinc-500/[0.06] flex items-center justify-center cursor-zoom-in"
             :class="activePhoto.width && activePhoto.height ? '' : 'w-fit'"
+            :data-vt-hero="isHeroRouteTarget ? 'vt-photo' : undefined"
             :style="[frameStyle, heroFrameTransitionStyle]"
             @click="openViewer"
           >
@@ -517,6 +539,7 @@ onUnmounted(() => {
               v-if="prevPhoto"
               :to="getPhotoPath(prevPhoto)"
               class="inline-flex items-center gap-1 text-[var(--fg)] op55 hover:op100 no-underline! border-b-0! transition-opacity"
+              @click="hintNextNavigationDirection('tab-left')"
             >
               <IconArrowLeft class="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Previous</span>
@@ -527,6 +550,7 @@ onUnmounted(() => {
               v-if="nextPhoto"
               :to="getPhotoPath(nextPhoto)"
               class="inline-flex items-center gap-1 text-[var(--fg)] op55 hover:op100 no-underline! border-b-0! transition-opacity ml-auto"
+              @click="hintNextNavigationDirection('tab-right')"
             >
               <span>Next</span>
               <IconArrowRight class="w-4 h-4 shrink-0" aria-hidden="true" />

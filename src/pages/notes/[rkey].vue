@@ -2,6 +2,7 @@
 import type { NoteDetail, NoteItem, SiteRuntimeConfig } from '#shared/atproto'
 import { buildNoteTargetKey, DEFAULT_SITE_ORIGIN, toSiteDateKey } from '#shared/atproto'
 import { findCachedNoteDetail, getPayloadCachedData } from '~/logics/cache'
+import { clearActiveNoteThreadRkeys, setActiveNoteThreadRkeys } from '~/logics/view-transition'
 
 interface ThreadRenderItem {
   note: NoteItem
@@ -142,6 +143,15 @@ function selectTag(tag: string) {
     query: { tag },
   })
 }
+
+watch(threadItems, (entries) => {
+  if (import.meta.client)
+    setActiveNoteThreadRkeys(entries.map(entry => entry.note.rkey))
+}, { immediate: true })
+
+onUnmounted(() => {
+  clearActiveNoteThreadRkeys()
+})
 
 useHead(() => ({
   title: note.value?.excerpt

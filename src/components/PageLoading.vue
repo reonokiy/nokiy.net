@@ -39,7 +39,7 @@ const galleryAspects = ['aspect-[4/3]', 'aspect-[3/4]', 'aspect-[3/2]', 'aspect-
     <span class="sr-only">{{ label }}</span>
 
     <!-- Mixed Timeline -->
-    <div v-if="variant === 'timeline'" aria-hidden="true" class="space-y-6 pt-2">
+    <div v-if="variant === 'timeline'" aria-hidden="true" class="space-y-6 pt-2 min-h-[calc(100svh-14rem)]">
       <div class="space-y-2">
         <div class="h-5 w-4/5" :class="barClass" />
         <div class="flex gap-3">
@@ -71,7 +71,7 @@ const galleryAspects = ['aspect-[4/3]', 'aspect-[3/4]', 'aspect-[3/2]', 'aspect-
     </div>
 
     <!-- Posts List -->
-    <div v-else-if="variant === 'list'" aria-hidden="true" class="space-y-6 pt-2">
+    <div v-else-if="variant === 'list'" aria-hidden="true" class="space-y-6 pt-2 min-h-[calc(100svh-14rem)]">
       <div v-for="idx in repeatCount" :key="idx" class="space-y-2">
         <div class="h-5" :class="[barClass, postWidths[(idx - 1) % postWidths.length]]" />
         <div class="flex gap-3">
@@ -85,7 +85,7 @@ const galleryAspects = ['aspect-[4/3]', 'aspect-[3/4]', 'aspect-[3/2]', 'aspect-
     <div
       v-else-if="variant === 'notes'"
       aria-hidden="true"
-      :class="repeatCount > 1 ? 'space-y-8 pt-2' : 'pt-2'"
+      :class="repeatCount > 1 ? 'space-y-8 pt-2 min-h-[calc(100svh-14rem)]' : 'pt-2'"
     >
       <div
         v-for="idx in repeatCount"
@@ -105,7 +105,7 @@ const galleryAspects = ['aspect-[4/3]', 'aspect-[3/4]', 'aspect-[3/2]', 'aspect-
     </div>
 
     <!-- Photo Gallery Masonry -->
-    <div v-else-if="variant === 'gallery'" aria-hidden="true">
+    <div v-else-if="variant === 'gallery'" aria-hidden="true" class="min-h-[calc(100svh-14rem)]">
       <div class="columns-1 sm:columns-2 gap-4 max-w-prose mx-auto">
         <div
           v-for="(aspectClass, idx) in galleryAspects"

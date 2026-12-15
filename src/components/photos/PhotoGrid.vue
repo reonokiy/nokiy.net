@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PhotoItem } from '#shared/atproto'
 import IconChat from '~icons/ri/chat-1-line'
-import { getPhotoPath, getPhotoPathSegment } from '#shared/atproto'
+import { getPhotoPath } from '#shared/atproto'
 import { useViewTransitionTarget } from '~/logics/view-transition'
 import { formatPhotoDate, getPhotoAspectStyle, getPhotoPlaceholderStyle } from './helpers'
 
@@ -9,7 +9,7 @@ defineProps<{
   photos: PhotoItem[]
 }>()
 
-const { heroStyle } = useViewTransitionTarget()
+const { isPhotoTarget, photoHeroStyle } = useViewTransitionTarget()
 </script>
 
 <template>
@@ -19,7 +19,8 @@ const { heroStyle } = useViewTransitionTarget()
       :key="photo.rkey"
       :to="getPhotoPath(photo)"
       class="group block mb-4 break-inside-avoid relative overflow-hidden rounded-sm no-underline! border-b-0! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500"
-      :style="[getPhotoAspectStyle(photo), heroStyle(`photo:${getPhotoPathSegment(photo)}`, 'vt-photo')]"
+      :data-vt-hero="isPhotoTarget('photo', photo) ? 'vt-photo' : undefined"
+      :style="[getPhotoAspectStyle(photo), photoHeroStyle('photo', photo, 'vt-photo')]"
     >
       <div
         v-if="photo.placeholder"
@@ -35,8 +36,8 @@ const { heroStyle } = useViewTransitionTarget()
         :width="photo.width"
         :height="photo.height"
         :data-photo-index="idx"
-        :loading="idx < 4 ? 'eager' : 'lazy'"
-        :decoding="idx < 4 ? 'sync' : 'async'"
+        :loading="idx < 4 || isPhotoTarget('photo', photo) ? 'eager' : 'lazy'"
+        :decoding="idx < 4 || isPhotoTarget('photo', photo) ? 'sync' : 'async'"
         img-class="block w-full h-full relative object-cover transition duration-300 group-hover:scale-102"
       />
       <div

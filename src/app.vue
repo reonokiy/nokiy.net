@@ -1,12 +1,105 @@
 <script setup lang="ts">
+import type { CSSProperties } from 'vue'
+import type { SiteRuntimeConfig } from '#shared/atproto'
+import { getPayloadCachedData } from '~/logics/cache'
+import { beginExclusiveTransition, canUseViewTransitions } from '~/logics/view-transition'
+
 const SECTION_TAB_PATHS = new Set(['/', '/posts', '/notes', '/photos'])
 const route = useRoute()
 const normalizedPath = computed(() => route.path.replace(/\/+$/, '') || '/')
 const showSubNav = computed(() => SECTION_TAB_PATHS.has(normalizedPath.value))
 const showAdminNav = computed(() => normalizedPath.value === '/admin/photos' || normalizedPath.value.startsWith('/admin/photos/'))
 
+// Preload runtime site config in the root SSR payload so detail pages never flash or shift comment composers on first client navigation.
+await useFetch<SiteRuntimeConfig>('/api/config', {
+  key: 'site-runtime-config',
+  getCachedData: getPayloadCachedData,
+})
+
 const imageModel = ref<HTMLImageElement>()
 const imageAlt = ref<string>()
+const imageVtState = ref<'idle' | 'opening' | 'closing'>('idle')
+const imageMorph = ref(false)
+
+let imageVtSeq = 0
+let activeImageTransition: ViewTransition | null = null
+let activeSourceImg: HTMLImageElement | null = null
+let releaseImageScope: (() => void) | null = null
+
+const isImageTransitioning = computed(() => imageVtState.value !== 'idle')
+const imageDialogTransitionName = computed(() => (isImageTransitioning.value ? '' : 'fade'))
+
+const imageFrameStyle = computed<CSSProperties | undefined>(() => {
+  const img = imageModel.value
+  if (!img)
+    return undefined
+  const w = img.naturalWidth || img.width
+  const h = img.naturalHeight || img.height
+  if (!w || !h || w <= 0 || h <= 0)
+    return undefined
+  const ratio = w / h
+  return {
+    aspectRatio: `${w} / ${h}`,
+    width: `min(100cqw, calc(100cqh * ${ratio.toFixed(6)}))`,
+  }
+})
+
+const imageFrameVtStyle = computed<CSSProperties | undefined>(() =>
+  imageModel.value && isImageTransitioning.value && imageMorph.value
+    ? { viewTransitionName: 'vt-viewer-photo' }
+    : undefined,
+)
+
+const imageControlsVtStyle = computed<CSSProperties | undefined>(() =>
+  imageModel.value && isImageTransitioning.value
+    ? { viewTransitionName: 'vt-viewer-controls' }
+    : undefined,
+)
+
+function isImgInViewport(el?: HTMLImageElement | null): boolean {
+  if (!el || !el.isConnected)
+    return false
+  const rect = el.getBoundingClientRect()
+  return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight
+}
+
+function clearSourceImgTransitionName() {
+  if (activeSourceImg) {
+    activeSourceImg.style.viewTransitionName = ''
+    activeSourceImg = null
+  }
+}
+
+function cleanupImageTransition(seq?: number) {
+  if (seq !== undefined && seq !== imageVtSeq)
+    return
+  activeImageTransition = null
+  imageVtState.value = 'idle'
+  imageMorph.value = false
+  clearSourceImgTransitionName()
+  const release = releaseImageScope
+  releaseImageScope = null
+  release?.()
+  if (import.meta.client) {
+    const root = document.documentElement
+    root.classList.remove('vt-viewer')
+    delete root.dataset.vtViewer
+  }
+}
+
+async function interruptImageTransition() {
+  imageVtSeq += 1
+  const current = activeImageTransition
+  activeImageTransition = null
+  if (current) {
+    try {
+      current.skipTransition()
+    }
+    catch {}
+    await current.finished.catch(() => {})
+  }
+  cleanupImageTransition()
+}
 
 function setImageModel(img: HTMLImageElement) {
   imageModel.value = img
@@ -16,6 +109,106 @@ function setImageModel(img: HTMLImageElement) {
     const caption = figure.querySelector('figcaption')
     if (caption?.textContent)
       imageAlt.value ||= caption.textContent
+  }
+}
+
+async function openImageModel(img: HTMLImageElement) {
+  if (imageVtState.value === 'opening')
+    return
+  if (imageVtState.value === 'closing')
+    await interruptImageTransition()
+  if (imageModel.value)
+    return
+
+  if (!canUseViewTransitions()) {
+    setImageModel(img)
+    return
+  }
+
+  const seq = ++imageVtSeq
+  const canMorph = isImgInViewport(img)
+  releaseImageScope = beginExclusiveTransition('viewer', () => {
+    void interruptImageTransition()
+  })
+  imageMorph.value = canMorph
+  imageVtState.value = 'opening'
+  if (canMorph) {
+    img.style.viewTransitionName = 'vt-viewer-photo'
+    activeSourceImg = img
+  }
+  const root = document.documentElement
+  root.classList.add('vt-viewer')
+  root.dataset.vtViewer = 'open'
+  await nextTick()
+  if (seq !== imageVtSeq)
+    return
+
+  try {
+    const transition = document.startViewTransition(async () => {
+      clearSourceImgTransitionName()
+      setImageModel(img)
+      await nextTick()
+    })
+    activeImageTransition = transition
+    transition.ready.catch(() => {})
+    await transition.finished
+  }
+  catch {
+    if (seq === imageVtSeq)
+      setImageModel(img)
+  }
+  finally {
+    cleanupImageTransition(seq)
+  }
+}
+
+async function closeImageModel() {
+  if (imageVtState.value === 'closing')
+    return
+  if (imageVtState.value === 'opening')
+    await interruptImageTransition()
+  const targetImg = imageModel.value
+  if (!targetImg)
+    return
+
+  if (!canUseViewTransitions()) {
+    imageModel.value = undefined
+    return
+  }
+
+  const seq = ++imageVtSeq
+  const canMorph = isImgInViewport(targetImg)
+  releaseImageScope = beginExclusiveTransition('viewer', () => {
+    void interruptImageTransition()
+  })
+  imageMorph.value = canMorph
+  imageVtState.value = 'closing'
+  const root = document.documentElement
+  root.classList.add('vt-viewer')
+  root.dataset.vtViewer = 'close'
+  await nextTick()
+  if (seq !== imageVtSeq)
+    return
+
+  try {
+    const transition = document.startViewTransition(async () => {
+      imageModel.value = undefined
+      if (canMorph) {
+        targetImg.style.viewTransitionName = 'vt-viewer-photo'
+        activeSourceImg = targetImg
+      }
+      await nextTick()
+    })
+    activeImageTransition = transition
+    transition.ready.catch(() => {})
+    await transition.finished
+  }
+  catch {
+    if (seq === imageVtSeq)
+      imageModel.value = undefined
+  }
+  finally {
+    cleanupImageTransition(seq)
   }
 }
 
@@ -40,7 +233,7 @@ useEventListener('click', async (e) => {
   if (pos.left !== newPos.left || pos.top !== newPos.top)
     return
 
-  setImageModel(first)
+  void openImageModel(first)
 })
 
 onKeyStroke('ArrowRight', (e) => {
@@ -71,9 +264,20 @@ onKeyStroke('ArrowLeft', (e) => {
 
 onKeyStroke('Escape', (e) => {
   if (imageModel.value) {
-    imageModel.value = undefined
+    void closeImageModel()
     e.preventDefault()
   }
+})
+
+watch(() => route.fullPath, () => {
+  if (imageModel.value) {
+    imageModel.value = undefined
+    cleanupImageTransition()
+  }
+})
+
+onUnmounted(() => {
+  cleanupImageTransition()
 })
 </script>
 
@@ -85,17 +289,45 @@ onKeyStroke('Escape', (e) => {
   <main class="vt-main px-7 py-10 of-x-hidden">
     <SubNav v-if="showSubNav" class="vt-sub-nav" />
     <AdminNav v-else-if="showAdminNav" class="vt-admin-nav" />
-    <div class="vt-page-content">
-      <NuxtPage />
-      <Footer />
-    </div>
+    <NuxtPage />
+    <Footer :key="normalizedPath" />
   </main>
-  <Transition name="fade">
-    <div v-if="imageModel" fixed top-0 left-0 right-0 bottom-0 z-500 bg-black:90 @click="imageModel = undefined">
-      <img :src="imageModel.src" :alt="imageModel.alt" :class="imageModel.className" max-w-screen max-h-screen w-full h-full object-contain>
-      <div v-if="imageAlt" text-white bg-black:70 absolute right-5 bottom-5 px2 py1 flex justify-center items-center>
+  <Transition :name="imageDialogTransitionName" :css="!isImageTransitioning">
+    <div
+      v-if="imageModel"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="imageAlt || 'Image preview'"
+      class="fixed inset-0 z-500 bg-black/90 flex items-center justify-center p-4 sm:p-8"
+      @click="closeImageModel"
+    >
+      <div class="app-lightbox-stage relative w-full h-full flex items-center justify-center pointer-events-none">
+        <div
+          class="relative overflow-hidden rounded-sm flex items-center justify-center"
+          :class="imageFrameStyle ? '' : 'max-w-full max-h-full'"
+          :style="[imageFrameStyle, imageFrameVtStyle]"
+        >
+          <img
+            :src="imageModel.currentSrc || imageModel.src"
+            :alt="imageModel.alt"
+            class="no-preview block m-0! object-contain"
+            :class="imageFrameStyle ? 'w-full h-full' : 'max-w-full max-h-full w-auto h-auto'"
+          >
+        </div>
+      </div>
+      <div
+        v-if="imageAlt"
+        class="text-white bg-black/70 fixed right-5 bottom-[max(1.25rem,env(safe-area-inset-bottom))] px-2 py-1 flex justify-center items-center text-xs rounded-sm pointer-events-none"
+        :style="imageControlsVtStyle"
+      >
         {{ imageAlt }}
       </div>
     </div>
   </Transition>
 </template>
+
+<style scoped>
+.app-lightbox-stage {
+  container-type: size;
+}
+</style>

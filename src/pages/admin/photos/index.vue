@@ -25,7 +25,7 @@ useHead({
 const nuxtApp = useNuxtApp()
 const requestFetch = useRequestFetch()
 const { adminAuth } = await ensureAdminSession()
-const { activeTransitionKey, heroStyle } = useViewTransitionTarget()
+const { isPhotoTarget, photoHeroStyle } = useViewTransitionTarget()
 
 const searchQuery = ref('')
 const selectedTag = ref<string>()
@@ -221,13 +221,14 @@ watch(error, (err) => {
             <NuxtLink
               :to="`/admin/photos/${photo.rkey}`"
               class="shrink-0 block w-20 h-14 rounded-sm overflow-hidden bg-zinc-100 dark:bg-zinc-900 no-underline"
-              :style="heroStyle(`admin-photo:${photo.rkey}`, 'vt-photo')"
+              :data-vt-hero="isPhotoTarget('admin-photo', photo) ? 'vt-photo' : undefined"
+              :style="photoHeroStyle('admin-photo', photo, 'vt-photo')"
             >
               <img
                 :src="getPhotoThumbnailUrl(photo)"
                 :alt="photo.caption || photo.rkey"
-                :loading="idx < 8 || activeTransitionKey === `admin-photo:${photo.rkey}` ? 'eager' : 'lazy'"
-                :decoding="idx < 8 || activeTransitionKey === `admin-photo:${photo.rkey}` ? 'sync' : 'async'"
+                :loading="idx < 8 || isPhotoTarget('admin-photo', photo) ? 'eager' : 'lazy'"
+                :decoding="idx < 8 || isPhotoTarget('admin-photo', photo) ? 'sync' : 'async'"
                 class="no-preview block w-full h-full object-cover m-0!"
               >
             </NuxtLink>

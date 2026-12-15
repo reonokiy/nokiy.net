@@ -11,7 +11,9 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-03-05',
   ssr: true,
   experimental: {
-    viewTransition: true,
+    // Custom view-transitions.client.ts owns document.startViewTransition so Safari swipe-back,
+    // scroll synchronization, and same-path filter transitions stay strictly coordinated.
+    viewTransition: false,
     appManifest: false,
   },
   telemetry: false,

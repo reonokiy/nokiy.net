@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { CSSProperties } from 'vue'
+import type { ComponentPublicInstance, CSSProperties } from 'vue'
 import type { NoteMediaItem } from '#shared/atproto'
 import IconPrev from '~icons/ri/arrow-left-s-line'
 import IconNext from '~icons/ri/arrow-right-s-line'
 import IconAttachment from '~icons/ri/attachment-2'
 import IconClose from '~icons/ri/close-line'
 import { withBlobImageParams } from '~/components/photos/helpers'
+import { beginExclusiveTransition, canUseViewTransitions } from '~/logics/view-transition'
 
 const props = withDefaults(defineProps<{
   media: NoteMediaItem[]
@@ -22,10 +23,54 @@ const audios = computed(() => props.media.filter(item => item.kind === 'audio'))
 const files = computed(() => props.media.filter(item => item.kind === 'file'))
 
 const lightboxIndex = ref<number | null>(null)
+const lightboxLoaded = ref(false)
+const lightboxSlideDir = ref<'next' | 'prev'>('next')
+const lightboxVtState = ref<'idle' | 'opening' | 'closing'>('idle')
+const lightboxMorphIdx = ref<number | null>(null)
 const loadedCids = ref<Record<string, boolean>>({})
+const lightboxPhotoRef = ref<{ imgRef?: HTMLImageElement }>()
+const thumbEls = new Map<number, HTMLElement>()
+
+let lightboxVtSeq = 0
+let activeLightboxTransition: ViewTransition | null = null
+let releaseLightboxScope: (() => void) | null = null
+let previousBodyOverflow = ''
+let hasScrollLock = false
+let touchStartX = 0
+let touchStartY = 0
+let trackingSwipe = false
+
+function setThumbRef(idx: number, el: Element | ComponentPublicInstance | null) {
+  if (el instanceof HTMLElement)
+    thumbEls.set(idx, el)
+  else
+    thumbEls.delete(idx)
+}
+
+function isElementInViewport(el?: HTMLElement | null): boolean {
+  if (!el)
+    return false
+  const rect = el.getBoundingClientRect()
+  return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight
+}
 
 function markLoaded(cid: string) {
   loadedCids.value[cid] = true
+}
+
+function lockBodyScroll() {
+  if (!import.meta.client || hasScrollLock)
+    return
+  previousBodyOverflow = document.body.style.overflow
+  document.body.style.overflow = 'hidden'
+  hasScrollLock = true
+}
+
+function unlockBodyScroll() {
+  if (!import.meta.client || !hasScrollLock)
+    return
+  document.body.style.overflow = previousBodyOverflow
+  hasScrollLock = false
 }
 
 function getSingleImageBoxStyle(item: NoteMediaItem): CSSProperties | undefined {
@@ -42,18 +87,226 @@ const activeLightbox = computed(() =>
   lightboxIndex.value !== null ? images.value[lightboxIndex.value] ?? null : null,
 )
 
-function openLightbox(idx: number) {
-  lightboxIndex.value = idx
+const isLightboxTransitioning = computed(() => lightboxVtState.value !== 'idle')
+const lightboxDialogTransitionName = computed(() => (isLightboxTransitioning.value ? '' : 'fade'))
+const lightboxPhotoTransitionName = computed(() =>
+  isLightboxTransitioning.value ? '' : (lightboxSlideDir.value === 'prev' ? 'note-lightbox-prev' : 'note-lightbox-next'),
+)
+
+const lightboxFrameStyle = computed<CSSProperties | undefined>(() => {
+  const item = activeLightbox.value
+  if (!item?.width || !item?.height || item.width <= 0 || item.height <= 0)
+    return undefined
+  const ratio = item.width / item.height
+  return {
+    aspectRatio: `${item.width} / ${item.height}`,
+    width: `min(100cqw, calc(100cqh * ${ratio.toFixed(6)}))`,
+  }
+})
+
+const lightboxFrameVtStyle = computed<CSSProperties | undefined>(() =>
+  activeLightbox.value && isLightboxTransitioning.value && lightboxMorphIdx.value !== null
+    ? { viewTransitionName: 'vt-viewer-photo' }
+    : undefined,
+)
+
+const lightboxControlsVtStyle = computed<CSSProperties | undefined>(() =>
+  activeLightbox.value && isLightboxTransitioning.value
+    ? { viewTransitionName: 'vt-viewer-controls' }
+    : undefined,
+)
+
+function getThumbVtStyle(idx: number): CSSProperties | undefined {
+  if (isLightboxTransitioning.value && lightboxIndex.value === null && lightboxMorphIdx.value === idx)
+    return { viewTransitionName: 'vt-viewer-photo' }
+  return undefined
 }
 
-function closeLightbox() {
-  lightboxIndex.value = null
+function syncLightboxLoaded() {
+  const img = lightboxPhotoRef.value?.imgRef
+  lightboxLoaded.value = Boolean(img?.complete && img.naturalWidth > 0)
+}
+
+function waitForLightboxImageReady(timeoutMs = 120): Promise<void> {
+  if (!import.meta.client)
+    return Promise.resolve()
+  const img = lightboxPhotoRef.value?.imgRef
+  if (!img)
+    return Promise.resolve()
+  if (img.complete && img.naturalWidth > 0) {
+    syncLightboxLoaded()
+    return Promise.resolve()
+  }
+  return new Promise((resolve) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const finish = () => {
+      if (settled)
+        return
+      settled = true
+      if (timer)
+        clearTimeout(timer)
+      img.removeEventListener('load', finish)
+      img.removeEventListener('error', finish)
+      syncLightboxLoaded()
+      resolve()
+    }
+    timer = setTimeout(finish, timeoutMs)
+    img.addEventListener('load', finish, { once: true })
+    img.addEventListener('error', finish, { once: true })
+  })
+}
+
+function cleanupLightboxTransition(seq?: number) {
+  if (seq !== undefined && seq !== lightboxVtSeq)
+    return
+  activeLightboxTransition = null
+  lightboxVtState.value = 'idle'
+  lightboxMorphIdx.value = null
+  const release = releaseLightboxScope
+  releaseLightboxScope = null
+  release?.()
+  if (import.meta.client) {
+    const root = document.documentElement
+    root.classList.remove('vt-viewer')
+    delete root.dataset.vtViewer
+  }
+}
+
+async function interruptLightboxTransition() {
+  lightboxVtSeq += 1
+  const current = activeLightboxTransition
+  activeLightboxTransition = null
+  if (current) {
+    try {
+      current.skipTransition()
+    }
+    catch {}
+    await current.finished.catch(() => {})
+  }
+  cleanupLightboxTransition()
+}
+
+async function openLightbox(idx: number) {
+  if (lightboxVtState.value === 'opening')
+    return
+  if (lightboxVtState.value === 'closing')
+    await interruptLightboxTransition()
+  if (lightboxIndex.value !== null)
+    return
+
+  if (!canUseViewTransitions()) {
+    lightboxIndex.value = idx
+    return
+  }
+
+  const seq = ++lightboxVtSeq
+  const canMorph = isElementInViewport(thumbEls.get(idx))
+  releaseLightboxScope = beginExclusiveTransition('viewer', () => {
+    void interruptLightboxTransition()
+  })
+  lightboxMorphIdx.value = canMorph ? idx : null
+  lightboxVtState.value = 'opening'
+  const root = document.documentElement
+  root.classList.add('vt-viewer')
+  root.dataset.vtViewer = 'open'
+  await nextTick()
+  if (seq !== lightboxVtSeq)
+    return
+
+  try {
+    const transition = document.startViewTransition(async () => {
+      lightboxIndex.value = idx
+      await nextTick()
+      if (canMorph)
+        await waitForLightboxImageReady(120)
+    })
+    activeLightboxTransition = transition
+    transition.ready.catch(() => {})
+    await transition.finished
+  }
+  catch {
+    if (seq === lightboxVtSeq)
+      lightboxIndex.value = idx
+  }
+  finally {
+    cleanupLightboxTransition(seq)
+  }
+}
+
+async function closeLightbox() {
+  if (lightboxVtState.value === 'closing')
+    return
+  if (lightboxVtState.value === 'opening')
+    await interruptLightboxTransition()
+  if (lightboxIndex.value === null)
+    return
+
+  const currentIdx = lightboxIndex.value
+
+  if (!canUseViewTransitions()) {
+    lightboxIndex.value = null
+    return
+  }
+
+  const seq = ++lightboxVtSeq
+  const canMorph = isElementInViewport(thumbEls.get(currentIdx))
+  releaseLightboxScope = beginExclusiveTransition('viewer', () => {
+    void interruptLightboxTransition()
+  })
+  lightboxMorphIdx.value = canMorph ? currentIdx : null
+  lightboxVtState.value = 'closing'
+  const root = document.documentElement
+  root.classList.add('vt-viewer')
+  root.dataset.vtViewer = 'close'
+  await nextTick()
+  if (seq !== lightboxVtSeq)
+    return
+
+  try {
+    const transition = document.startViewTransition(async () => {
+      lightboxIndex.value = null
+      await nextTick()
+    })
+    activeLightboxTransition = transition
+    transition.ready.catch(() => {})
+    await transition.finished
+  }
+  catch {
+    if (seq === lightboxVtSeq)
+      lightboxIndex.value = null
+  }
+  finally {
+    cleanupLightboxTransition(seq)
+  }
 }
 
 function stepLightbox(delta: number) {
   if (lightboxIndex.value === null || images.value.length <= 1)
     return
+  lightboxSlideDir.value = delta < 0 ? 'prev' : 'next'
   lightboxIndex.value = (lightboxIndex.value + delta + images.value.length) % images.value.length
+}
+
+function onLightboxTouchStart(event: TouchEvent) {
+  if (event.touches.length !== 1 || images.value.length <= 1)
+    return
+  touchStartX = event.touches[0]!.clientX
+  touchStartY = event.touches[0]!.clientY
+  trackingSwipe = true
+}
+
+function onLightboxTouchEnd(event: TouchEvent) {
+  if (!trackingSwipe)
+    return
+  trackingSwipe = false
+  const touch = event.changedTouches[0]
+  if (!touch)
+    return
+  const dx = touch.clientX - touchStartX
+  const dy = touch.clientY - touchStartY
+  if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4)
+    stepLightbox(dx > 0 ? -1 : 1)
 }
 
 function videoPosterUrl(url?: string): string | undefined {
@@ -72,19 +325,35 @@ function imagePlaceholderStyle(item: NoteMediaItem) {
   }
 }
 
+watch(lightboxIndex, (idx) => {
+  if (!import.meta.client)
+    return
+  if (idx !== null) {
+    lockBodyScroll()
+    syncLightboxLoaded()
+  }
+  else {
+    unlockBodyScroll()
+  }
+}, { flush: 'post' })
+
 onMounted(() => {
   const onKeydown = (event: KeyboardEvent) => {
     if (lightboxIndex.value === null)
       return
     if (event.key === 'Escape')
-      closeLightbox()
+      void closeLightbox()
     else if (event.key === 'ArrowRight')
       stepLightbox(1)
     else if (event.key === 'ArrowLeft')
       stepLightbox(-1)
   }
   window.addEventListener('keydown', onKeydown)
-  onUnmounted(() => window.removeEventListener('keydown', onKeydown))
+  onUnmounted(() => {
+    window.removeEventListener('keydown', onKeydown)
+    unlockBodyScroll()
+    cleanupLightboxTransition()
+  })
 })
 </script>
 
@@ -93,8 +362,9 @@ onMounted(() => {
     <!-- Images Grid -->
     <div
       v-if="images.length === 1"
+      :ref="el => setThumbRef(0, el)"
       class="photos relative isolate block max-w-full overflow-hidden rounded-sm bg-zinc-500/[0.06] align-top cursor-zoom-in"
-      :style="getSingleImageBoxStyle(images[0]!)"
+      :style="[getSingleImageBoxStyle(images[0]!), getThumbVtStyle(0)]"
       @click.stop.prevent="openLightbox(0)"
     >
       <div
@@ -114,8 +384,8 @@ onMounted(() => {
         :loading="eager ? 'eager' : 'lazy'"
         :decoding="eager ? 'sync' : 'async'"
         :img-class="getSingleImageBoxStyle(images[0]!)
-          ? 'relative z-1 block w-full! h-full! object-cover m-0!'
-          : 'relative z-1 block w-auto! h-auto! max-w-full max-h-112 m-0!'"
+          ? 'no-preview relative z-1 block w-full! h-full! object-cover m-0!'
+          : 'no-preview relative z-1 block w-auto! h-auto! max-w-full max-h-112 m-0!'"
         @load="markLoaded(images[0]!.cid)"
         @error="markLoaded(images[0]!.cid)"
       />
@@ -129,8 +399,10 @@ onMounted(() => {
       <button
         v-for="(img, idx) in images"
         :key="img.cid"
+        :ref="el => setThumbRef(idx, el)"
         type="button"
         class="photos group relative isolate overflow-hidden rounded-sm bg-zinc-500/[0.06] aspect-square p-0 border-0 cursor-zoom-in"
+        :style="getThumbVtStyle(idx)"
         @click.stop.prevent="openLightbox(idx)"
       >
         <div
@@ -149,7 +421,7 @@ onMounted(() => {
           :height="img.height"
           :loading="eager ? 'eager' : 'lazy'"
           :decoding="eager ? 'sync' : 'async'"
-          img-class="relative z-1 block w-full h-full object-cover m-0!"
+          img-class="no-preview relative z-1 block w-full h-full object-cover m-0!"
           @load="markLoaded(img.cid)"
           @error="markLoaded(img.cid)"
         />
@@ -198,53 +470,153 @@ onMounted(() => {
 
     <!-- Lightbox Modal -->
     <Teleport to="body">
-      <div
-        v-if="activeLightbox"
-        role="dialog"
-        aria-modal="true"
-        class="fixed inset-0 z-120 bg-black/90 flex items-center justify-center p-4 sm:p-8"
-        @click.self="closeLightbox"
-      >
-        <button
-          type="button"
-          aria-label="Close lightbox"
-          class="fixed top-4 right-4 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer"
-          @click="closeLightbox"
+      <Transition :name="lightboxDialogTransitionName" :css="!isLightboxTransitioning">
+        <div
+          v-if="activeLightbox"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="activeLightbox.alt || 'Image preview'"
+          class="fixed inset-0 z-120 bg-[#050505] text-white select-none flex items-center justify-center p-4 sm:p-10 overflow-hidden"
+          @click.self="closeLightbox"
+          @touchstart.passive="onLightboxTouchStart"
+          @touchend.passive="onLightboxTouchEnd"
         >
-          <IconClose class="w-5 h-5" aria-hidden="true" />
-        </button>
+          <div class="note-lightbox-stage relative w-full h-full flex items-center justify-center pointer-events-none">
+            <Transition
+              :name="lightboxPhotoTransitionName"
+              :css="!isLightboxTransitioning"
+              @before-enter="syncLightboxLoaded"
+            >
+              <div
+                :key="activeLightbox.cid"
+                class="note-lightbox-frame relative isolate overflow-hidden rounded-sm flex items-center justify-center pointer-events-auto"
+                :class="lightboxFrameStyle ? '' : 'max-w-full max-h-full'"
+                :style="[lightboxFrameStyle, lightboxFrameVtStyle]"
+              >
+                <div
+                  v-if="activeLightbox.placeholder"
+                  aria-hidden="true"
+                  class="absolute inset-0 z-0 pointer-events-none transition-opacity duration-200"
+                  :class="lightboxLoaded ? 'opacity-0' : 'opacity-100'"
+                  :style="imagePlaceholderStyle(activeLightbox)"
+                />
+                <AdaptivePhoto
+                  ref="lightboxPhotoRef"
+                  :src="activeLightbox.originalUrl || activeLightbox.url"
+                  :blob-width="2400"
+                  :lossless="false"
+                  :alt="activeLightbox.alt || 'Image preview'"
+                  :width="activeLightbox.width"
+                  :height="activeLightbox.height"
+                  decoding="async"
+                  :img-class="[
+                    lightboxFrameStyle
+                      ? 'no-preview relative z-1 block w-full h-full object-contain m-0! transition-opacity duration-150'
+                      : 'no-preview relative z-1 block max-w-full max-h-[88vh] w-auto! h-auto! object-contain m-0! transition-opacity duration-150',
+                    lightboxLoaded || !activeLightbox.placeholder ? 'opacity-100' : 'opacity-0',
+                  ].join(' ')"
+                  @load="lightboxLoaded = true"
+                  @error="lightboxLoaded = true"
+                />
+              </div>
+            </Transition>
+          </div>
 
-        <button
-          v-if="images.length > 1"
-          type="button"
-          aria-label="Previous image"
-          class="fixed left-3 sm:left-6 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer"
-          @click="stepLightbox(-1)"
-        >
-          <IconPrev class="w-5 h-5" aria-hidden="true" />
-        </button>
+          <div
+            class="fixed inset-0 z-30 pointer-events-none"
+            :style="lightboxControlsVtStyle"
+          >
+            <button
+              type="button"
+              aria-label="Close lightbox"
+              class="fixed top-4 right-4 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition"
+              @click="closeLightbox"
+            >
+              <IconClose class="w-5 h-5" aria-hidden="true" />
+            </button>
 
-        <AdaptivePhoto
-          :src="activeLightbox.originalUrl || activeLightbox.url"
-          :blob-width="2400"
-          :lossless="false"
-          :alt="activeLightbox.alt || 'Image preview'"
-          :width="activeLightbox.width"
-          :height="activeLightbox.height"
-          decoding="async"
-          img-class="max-w-full max-h-[88vh] w-auto! h-auto! object-contain rounded-sm"
-        />
+            <button
+              v-if="images.length > 1"
+              type="button"
+              aria-label="Previous image"
+              class="fixed left-3 sm:left-6 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition"
+              @click="stepLightbox(-1)"
+            >
+              <IconPrev class="w-5 h-5" aria-hidden="true" />
+            </button>
 
-        <button
-          v-if="images.length > 1"
-          type="button"
-          aria-label="Next image"
-          class="fixed right-3 sm:right-6 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer"
-          @click="stepLightbox(1)"
-        >
-          <IconNext class="w-5 h-5" aria-hidden="true" />
-        </button>
-      </div>
+            <button
+              v-if="images.length > 1"
+              type="button"
+              aria-label="Next image"
+              class="fixed right-3 sm:right-6 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition"
+              @click="stepLightbox(1)"
+            >
+              <IconNext class="w-5 h-5" aria-hidden="true" />
+            </button>
+
+            <div
+              v-if="images.length > 1 && lightboxIndex !== null"
+              class="fixed right-5 bottom-[max(1rem,env(safe-area-inset-bottom))] text-xs font-mono tabular-nums text-white/65 pointer-events-none"
+            >
+              {{ lightboxIndex + 1 }} / {{ images.length }}
+            </div>
+          </div>
+        </div>
+      </Transition>
     </Teleport>
   </div>
 </template>
+
+<style scoped>
+.note-lightbox-stage {
+  container-type: size;
+}
+
+.note-lightbox-next-leave-active,
+.note-lightbox-prev-leave-active {
+  position: absolute;
+  z-index: 1;
+  transition:
+    opacity 0.15s cubic-bezier(0.25, 1, 0.5, 1),
+    transform 0.18s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.note-lightbox-next-enter-active,
+.note-lightbox-prev-enter-active {
+  position: relative;
+  z-index: 2;
+  transition:
+    opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.note-lightbox-next-leave-to {
+  opacity: 0;
+  transform: translate3d(-14px, 0, 0);
+}
+
+.note-lightbox-next-enter-from {
+  opacity: 0;
+  transform: translate3d(16px, 0, 0);
+}
+
+.note-lightbox-prev-leave-to {
+  opacity: 0;
+  transform: translate3d(14px, 0, 0);
+}
+
+.note-lightbox-prev-enter-from {
+  opacity: 0;
+  transform: translate3d(-16px, 0, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-lightbox-next-leave-active,
+  .note-lightbox-prev-leave-active,
+  .note-lightbox-next-enter-active,
+  .note-lightbox-prev-enter-active {
+    transition: none;
+  }
+}
+</style>

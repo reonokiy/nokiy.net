@@ -232,7 +232,269 @@ test('photo gallery and photo detail remain layout-stable under throttled slow n
   await page.waitForTimeout(700)
   expect(await readUnexpectedCls(page)).toBeLessThanOrEqual(0.01)
 
-  // Live theme toggle under throttled network.
+  // Live theme toggle under throttled network (including rapid double-click to ensure zero AbortError).
+  await page.getByTitle('Toggle Color Scheme').click()
+  await page.waitForTimeout(80)
+  await page.getByTitle('Toggle Color Scheme').click()
+  await page.waitForTimeout(450)
+  expect(await readUnexpectedCls(page)).toBeLessThanOrEqual(0.01)
+  expect(errors).toEqual([])
+
+  await context.close()
+})
+
+test('mobile viewport navigation, scrolled clicks, filter transitions, note lightbox, and photo prev/next stay clean', async ({ browser }) => {
+  test.setTimeout(60_000)
+  const context = await browser.newContext({
+    colorScheme: 'dark',
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  const page = await context.newPage()
+  const errors: string[] = []
+  page.on('pageerror', err => errors.push(err.message))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' || /hydration|failed to resolve component/i.test(msg.text()))
+      errors.push(msg.text())
+  })
+
+  await installClsObserver(page)
+
+  const makeSvg = (label: string, fill: string) =>
+    `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="${fill}"/><text x="400" y="300" text-anchor="middle" fill="#e4e4e7" font-size="36" font-family="sans-serif">${label}</text></svg>`,
+    )}`
+
+  const photoItems = Array.from({ length: 8 }, (_, idx) => ({
+    rkey: `3lphoto00${idx + 1}`,
+    slug: `slug-photo-${idx + 1}`,
+    cid: `bafkreiphoto${idx + 1}`,
+    imageCid: `bafkreiimg${idx + 1}`,
+    url: makeSvg(`Photo ${idx + 1}`, idx % 2 === 0 ? '#18181b' : '#27272a'),
+    originalUrl: makeSvg(`Photo ${idx + 1}`, idx % 2 === 0 ? '#18181b' : '#27272a'),
+    mimeType: 'image/svg+xml',
+    width: 800,
+    height: 600,
+    placeholder: makeSvg(`Placeholder ${idx + 1}`, '#09090b'),
+    caption: `Caption ${idx + 1}`,
+    createdAt: `2026-12-0${idx + 1}T10:00:00.000Z`,
+    exif: {},
+    tags: idx % 2 === 0 ? ['street'] : ['night'],
+    commentCount: 0,
+  }))
+
+  const noteItems = [
+    {
+      rkey: 'mobile-note-1',
+      cid: 'bafyreimob1',
+      path: '/notes/mobile-note-1',
+      contentMd: 'Photo note #street',
+      renderedHtml: '<p>Photo note <a class="note-hashtag" data-note-tag="street" href="/notes?tag=street">#street</a></p>',
+      excerpt: 'Photo note #street',
+      lang: 'en',
+      tags: ['street'],
+      media: [{
+        kind: 'image',
+        cid: 'bafkreimobimg1',
+        url: makeSvg('Note Image 1', '#1f2937'),
+        originalUrl: makeSvg('Note Image 1', '#1f2937'),
+        mimeType: 'image/svg+xml',
+        width: 800,
+        height: 600,
+        placeholder: makeSvg('Note Placeholder 1', '#111827'),
+        alt: 'Note Image 1',
+      }],
+      forwarded: false,
+      commentCount: 0,
+      createdAt: '2026-12-10T10:00:00.000Z',
+    },
+  ]
+
+  await page.route('**/api/photos?*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: photoItems, total: photoItems.length, timeZone: 'UTC' }),
+    })
+  })
+  for (const item of photoItems) {
+    await page.route(`**/api/photos/${item.slug}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(item),
+      })
+    })
+  }
+  await page.route('**/api/notes/mobile-note-1', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ...noteItems[0], ancestors: [], replies: [] }),
+    })
+  })
+  await page.route('**/api/notes?*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: noteItems, total: noteItems.length }),
+    })
+  })
+  await page.route('**/api/comments*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ targetKey: 'photo:3lphoto001', comments: [], totalCount: 0, likeCount: 0 }),
+    })
+  })
+
+  await page.goto('/posts')
+  await page.waitForFunction(() => !!(document.querySelector('#__nuxt') as any)?.__vue_app__)
+  await page.locator('nav[aria-label="Section navigation"] a', { hasText: 'Photos' }).click()
+  await expect(page).toHaveURL(/\/photos$/)
+  await expect(page.locator('article .photos a').first()).toBeVisible()
+
+  // Scroll down to photo #6 on mobile, click into slugged detail, and verify Previous uses tab-left direction.
+  await resetCls(page)
+  const sixthPhoto = page.locator('article .photos a').nth(5)
+  await sixthPhoto.scrollIntoViewIfNeeded()
+  await sixthPhoto.click()
+  await expect(page).toHaveURL(/\/photos\/slug-photo-6$/)
+  await page.waitForTimeout(350)
+
+  // Open and close PhotoViewer with View Transition on mobile.
+  await page.locator('article .photos.cursor-zoom-in').click()
+  await expect(page.locator('[role="dialog"]')).toBeVisible()
+  await page.waitForTimeout(420)
+  await page.locator('[aria-label="Close photo viewer"]').click()
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0)
+  await page.waitForTimeout(420)
+
+  // Scroll to Previous/Next controls and verify Previous sets data-vt-dir="tab-left" for slugged photos.
+  await page.evaluate(() => window.scrollTo(0, 260))
+  await page.waitForTimeout(200)
+  await page.evaluate(() => {
+    const win = window as unknown as { __vtDirs?: string[], __vtDirObs?: MutationObserver }
+    win.__vtDirs = []
+    win.__vtDirObs?.disconnect()
+    win.__vtDirObs = new MutationObserver(() => {
+      if (document.documentElement.dataset.vtDir)
+        win.__vtDirs?.push(document.documentElement.dataset.vtDir)
+    })
+    win.__vtDirObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-vt-dir'] })
+  })
+  await page.locator('a', { hasText: 'Previous' }).click()
+  await expect(page).toHaveURL(/\/photos\/slug-photo-5$/)
+  await page.waitForFunction(() => !document.documentElement.classList.contains('vt-nav'), undefined, { timeout: 2000 })
+  const observedPrevDirs = await page.evaluate(() => {
+    const win = window as unknown as { __vtDirs?: string[], __vtDirObs?: MutationObserver }
+    win.__vtDirObs?.disconnect()
+    return win.__vtDirs ?? []
+  })
+  expect(observedPrevDirs).toContain('tab-left')
+
+  // Verify same-path tag filter triggers filter View Transition on /notes and NoteMediaGrid lightbox opens/closes cleanly.
+  await page.locator('header a[title="Notes"]').click()
+  await expect(page).toHaveURL(/\/notes$/)
+  await expect(page.locator('img[alt="Note Image 1"]')).toBeVisible()
+  await page.waitForFunction(() => !document.documentElement.classList.contains('vt-nav'), undefined, { timeout: 2000 })
+
+  // Open and close NoteMediaGrid lightbox with View Transition using real touch/click input.
+  await page.evaluate(() => {
+    const win = window as unknown as { __sawViewer?: boolean, __vtViewerObs?: MutationObserver }
+    win.__sawViewer = false
+    win.__vtViewerObs?.disconnect()
+    win.__vtViewerObs = new MutationObserver(() => {
+      if (document.documentElement.classList.contains('vt-viewer'))
+        win.__sawViewer = true
+    })
+    win.__vtViewerObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+  })
+  await page.locator('img[alt="Note Image 1"]').click()
+  await expect(page.locator('[role="dialog"]')).toBeVisible()
+  await page.waitForFunction(() => !document.documentElement.classList.contains('vt-viewer'), undefined, { timeout: 2000 })
+  const sawNoteViewerVt = await page.evaluate(() => {
+    const win = window as unknown as { __sawViewer?: boolean, __vtViewerObs?: MutationObserver }
+    win.__vtViewerObs?.disconnect()
+    return Boolean(win.__sawViewer)
+  })
+  expect(sawNoteViewerVt).toBe(true)
+  await page.locator('[aria-label="Close lightbox"]').click()
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0)
+  await page.waitForFunction(() => !document.documentElement.classList.contains('vt-viewer'), undefined, { timeout: 2000 })
+
+  // Clicking hashtag on /notes triggers same-path filter View Transition.
+  await page.evaluate(() => {
+    const win = window as unknown as { __vtDirs?: string[], __vtDirObs?: MutationObserver }
+    win.__vtDirs = []
+    win.__vtDirObs?.disconnect()
+    win.__vtDirObs = new MutationObserver(() => {
+      if (document.documentElement.dataset.vtDir)
+        win.__vtDirs?.push(document.documentElement.dataset.vtDir)
+    })
+    win.__vtDirObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-vt-dir'] })
+  })
+  await page.locator('a.note-hashtag[data-note-tag="street"]').click()
+  await expect(page).toHaveURL(/\/notes\?tag=street$/)
+  await page.waitForFunction(() => !document.documentElement.classList.contains('vt-nav'), undefined, { timeout: 2000 })
+  const observedFilterDirs = await page.evaluate(() => {
+    const win = window as unknown as { __vtDirs?: string[], __vtDirObs?: MutationObserver }
+    win.__vtDirObs?.disconnect()
+    return win.__vtDirs ?? []
+  })
+  expect(observedFilterDirs).toContain('filter')
+
+  const leakedClasses = await page.evaluate(() => ({
+    vtNav: document.documentElement.classList.contains('vt-nav'),
+    vtViewer: document.documentElement.classList.contains('vt-viewer'),
+    themeTransition: document.documentElement.classList.contains('theme-transition'),
+  }))
+  expect(leakedClasses).toEqual({ vtNav: false, vtViewer: false, themeTransition: false })
+
+  // Simulate Safari swipe-back popstate with hasUAVisualTransition=true on same-path query back:
+  // must NOT add vt-nav during the swipe and must NOT block the NEXT normal navigation's View Transition!
+  const swipeCheck = await page.evaluate(async () => {
+    let sawVtNavOnSwipe = false
+    const observer = new MutationObserver(() => {
+      if (document.documentElement.classList.contains('vt-nav'))
+        sawVtNavOnSwipe = true
+    })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+    const syntheticPop = new PopStateEvent('popstate', { state: window.history.state })
+    Object.defineProperty(syntheticPop, 'hasUAVisualTransition', { value: true })
+    window.history.replaceState(window.history.state, '', '/notes')
+    window.dispatchEvent(syntheticPop)
+    await new Promise(resolve => setTimeout(resolve, 180))
+    observer.disconnect()
+    return sawVtNavOnSwipe
+  })
+  expect(swipeCheck).toBe(false)
+
+  // Reset CLS after synthetic PopStateEvent (synthetic events don't carry browser hadRecentInput),
+  // then verify a real tab click still triggers a View Transition cleanly and stays layout-stable.
+  await resetCls(page)
+  await page.evaluate(() => {
+    const win = window as unknown as { __sawVt?: boolean, __vtObs?: MutationObserver }
+    win.__sawVt = false
+    win.__vtObs?.disconnect()
+    win.__vtObs = new MutationObserver(() => {
+      if (document.documentElement.classList.contains('vt-nav'))
+        win.__sawVt = true
+    })
+    win.__vtObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+  })
+  await page.locator('nav[aria-label="Section navigation"] a', { hasText: 'Posts' }).click()
+  await expect(page).toHaveURL(/\/posts$/)
+  await page.waitForFunction(() => !document.documentElement.classList.contains('vt-nav'), undefined, { timeout: 2000 })
+  const sawVtAfterSwipe = await page.evaluate(() => {
+    const win = window as unknown as { __sawVt?: boolean, __vtObs?: MutationObserver }
+    win.__vtObs?.disconnect()
+    return Boolean(win.__sawVt)
+  })
+  expect(sawVtAfterSwipe).toBe(true)
+
+  // Verify theme toggle works cleanly on mobile viewport without errors or CLS.
   await page.getByTitle('Toggle Color Scheme').click()
   await page.waitForTimeout(450)
   expect(await readUnexpectedCls(page)).toBeLessThanOrEqual(0.01)

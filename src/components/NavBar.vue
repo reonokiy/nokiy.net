@@ -19,7 +19,7 @@ const { y: scroll } = useWindowScroll()
 </script>
 
 <template>
-  <header data-markdown-ignore class="header z-40 relative">
+  <header data-markdown-ignore class="vt-header header z-40 relative">
     <NuxtLink
       class="brand-link w-11 h-11 flex items-center justify-center absolute xl:fixed m-5 select-none"
       :to="siteNavigation.home.url"
@@ -27,15 +27,6 @@ const { y: scroll } = useWindowScroll()
     >
       <Logo />
     </NuxtLink>
-    <button
-      title="Scroll to top"
-      fixed right-3 bottom-3 w-10 h-10 hover:op100 rounded-full
-      hover-bg-hex-8883 transition duration-300 z-100 print:hidden
-      :class="scroll > 300 ? 'op30' : 'op0! pointer-events-none'"
-      @click="toTop()"
-    >
-      <IconArrowUp class="nav-icon" aria-hidden="true" />
-    </button>
     <nav class="nav">
       <div class="spacer" />
       <div class="right" print:op0>
@@ -64,6 +55,17 @@ const { y: scroll } = useWindowScroll()
       </div>
     </nav>
   </header>
+  <button
+    type="button"
+    title="Scroll to top"
+    aria-label="Scroll to top"
+    fixed right-3 bottom-3 w-10 h-10 hover:op100 rounded-full
+    hover-bg-hex-8883 transition duration-300 z-100 print:hidden
+    :class="scroll > 300 ? 'op30' : 'op0! pointer-events-none'"
+    @click="toTop()"
+  >
+    <IconArrowUp class="nav-icon" aria-hidden="true" />
+  </button>
 </template>
 
 <style scoped>
