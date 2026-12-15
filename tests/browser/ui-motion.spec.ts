@@ -363,13 +363,40 @@ test('mobile viewport navigation, scrolled clicks, filter transitions, note ligh
   await expect(page).toHaveURL(/\/photos\/slug-photo-6$/)
   await page.waitForTimeout(350)
 
-  // Open and close PhotoViewer with View Transition on mobile.
+  // Open PhotoViewer on mobile, verify tapping the image keeps it open, tapping outside closes it, and swiping up closes it.
   await page.locator('article .photos.cursor-zoom-in').click()
   await expect(page.locator('[role="dialog"]')).toBeVisible()
   await page.waitForTimeout(420)
-  await page.locator('[aria-label="Close photo viewer"]').click()
+  await page.locator('[role="dialog"] .viewer-photo-frame').click()
+  await expect(page.locator('[role="dialog"]')).toBeVisible()
+  // Touch tap outside the image on the dark backdrop closes PhotoViewer.
+  await page.locator('[role="dialog"]').evaluate((dialog) => {
+    dialog.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, pointerType: 'touch', clientX: 24, clientY: 100 }))
+    dialog.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, pointerType: 'touch', clientX: 24, clientY: 100 }))
+  })
   await expect(page.locator('[role="dialog"]')).toHaveCount(0)
   await page.waitForTimeout(420)
+
+  // Re-open PhotoViewer and verify vertical swipe-up closes it.
+  await page.locator('article .photos.cursor-zoom-in').click()
+  await expect(page.locator('[role="dialog"]')).toBeVisible()
+  await page.waitForTimeout(420)
+  await page.locator('[role="dialog"]').evaluate((dialog) => {
+    dialog.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 2, pointerType: 'touch', clientX: 195, clientY: 420 }))
+    dialog.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 2, pointerType: 'touch', clientX: 195, clientY: 350 }))
+    dialog.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 2, pointerType: 'touch', clientX: 195, clientY: 280 }))
+    dialog.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 2, pointerType: 'touch', clientX: 195, clientY: 280 }))
+  })
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0)
+  await page.waitForTimeout(420)
+
+  // Verify any rendered comment composer inputs stay >= 16px on mobile to prevent iOS Safari focus auto-zoom.
+  const commentFontSizes = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('textarea[aria-label="Comment"], input[aria-label="Name"], input[aria-label="Website"], input[aria-label="Bluesky handle"]'))
+      .map(el => Number.parseFloat(getComputedStyle(el).fontSize)),
+  )
+  for (const size of commentFontSizes)
+    expect(size).toBeGreaterThanOrEqual(16)
 
   // Scroll to Previous/Next controls and verify Previous sets data-vt-dir="tab-left" for slugged photos.
   await page.evaluate(() => window.scrollTo(0, 260))
@@ -420,7 +447,28 @@ test('mobile viewport navigation, scrolled clicks, filter transitions, note ligh
     return Boolean(win.__sawViewer)
   })
   expect(sawNoteViewerVt).toBe(true)
-  await page.locator('[aria-label="Close lightbox"]').click()
+  // Touch tap outside the image frame closes NoteMediaGrid lightbox.
+  await page.locator('[role="dialog"]').evaluate((dialog) => {
+    const t = new Touch({ identifier: 1, target: dialog, clientX: 24, clientY: 100 })
+    dialog.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [t], targetTouches: [t], changedTouches: [t] }))
+    dialog.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [t] }))
+  })
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0)
+  await page.waitForFunction(() => !document.documentElement.classList.contains('vt-viewer'), undefined, { timeout: 2000 })
+
+  // Re-open NoteMediaGrid lightbox and verify swipe-up closes it even for single-image notes.
+  await page.locator('img[alt="Note Image 1"]').click()
+  await expect(page.locator('[role="dialog"]')).toBeVisible()
+  await page.waitForFunction(() => !document.documentElement.classList.contains('vt-viewer'), undefined, { timeout: 2000 })
+  await page.locator('[role="dialog"]').evaluate((dialog) => {
+    const t1 = new Touch({ identifier: 2, target: dialog, clientX: 195, clientY: 420 })
+    const t2 = new Touch({ identifier: 2, target: dialog, clientX: 195, clientY: 340 })
+    const t3 = new Touch({ identifier: 2, target: dialog, clientX: 195, clientY: 270 })
+    dialog.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [t1], targetTouches: [t1], changedTouches: [t1] }))
+    dialog.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [t2], targetTouches: [t2], changedTouches: [t2] }))
+    dialog.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [t3], targetTouches: [t3], changedTouches: [t3] }))
+    dialog.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [t3] }))
+  })
   await expect(page.locator('[role="dialog"]')).toHaveCount(0)
   await page.waitForFunction(() => !document.documentElement.classList.contains('vt-viewer'), undefined, { timeout: 2000 })
 

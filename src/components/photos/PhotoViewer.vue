@@ -73,11 +73,14 @@ let hasScrollLock = false
 
 const activePointers = new Map<number, { x: number, y: number }>()
 let gestureMode: 'none' | 'pan' | 'swipe' | 'pinch' = 'none'
+let swipeAxis: 'none' | 'x' | 'y' = 'none'
 let gestureStartX = 0
 let gestureStartY = 0
 let gestureStartTx = 0
 let gestureStartTy = 0
 let hasDragged = false
+let pointerDownOnBackdrop = false
+let suppressNextClick = false
 let pinchStartDistance = 0
 let pinchStartScale = 1
 let pinchStartMidX = 0
@@ -87,6 +90,15 @@ const isZoomed = computed(() => scale.value > 1.02)
 const showFilmstrip = computed(() => props.photos.length > 1 && !isZoomed.value)
 const hasPrevious = computed(() => props.currentIndex > 0)
 const hasNext = computed(() => props.currentIndex < props.photos.length - 1)
+
+const stageBackdropStyle = computed<CSSProperties | undefined>(() => {
+  if (isZoomed.value || ty.value === 0)
+    return undefined
+  const alpha = Math.max(0.45, 1 - Math.abs(ty.value) / 420)
+  return {
+    backgroundColor: `rgba(5, 5, 5, ${alpha.toFixed(3)})`,
+  }
+})
 
 const stageImageStyle = computed<CSSProperties | undefined>(() => {
   if (!isZoomed.value && !isInteracting.value && tx.value === 0 && ty.value === 0)
@@ -258,16 +270,33 @@ function onStageDblClick(event: MouseEvent) {
     applyZoom(DOUBLE_CLICK_SCALE, event.clientX, event.clientY, true)
 }
 
+function isPhotoFrameTarget(target: EventTarget | null): boolean {
+  return target === viewerImgEl.value || (target instanceof Element && Boolean(target.closest('.viewer-photo-frame')))
+}
+
 function onStageClick(event: MouseEvent) {
+  if (suppressNextClick) {
+    suppressNextClick = false
+    return
+  }
   if (isInteractiveTarget(event.target))
     return
   if (hasDragged) {
     hasDragged = false
     return
   }
-  if (isZoomed.value || event.target === viewerImgEl.value || (event.target instanceof Element && event.target.closest('.viewer-photo-frame')))
+  if (isZoomed.value || isPhotoFrameTarget(event.target))
     return
   emit('close')
+}
+
+function tryCaptureStagePointer(pointerId: number) {
+  try {
+    stageRef.value?.setPointerCapture?.(pointerId)
+  }
+  catch {
+    // Ignore when the pointer is no longer active (e.g. cancelled or synthetic events).
+  }
 }
 
 function onStagePointerDown(event: PointerEvent) {
@@ -277,6 +306,7 @@ function onStagePointerDown(event: PointerEvent) {
     return
 
   hasDragged = false
+  pointerDownOnBackdrop = !isPhotoFrameTarget(event.target)
   activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
 
   if (activePointers.size === 2) {
@@ -284,12 +314,13 @@ function onStagePointerDown(event: PointerEvent) {
     const p1 = pts[0]!
     const p2 = pts[1]!
     gestureMode = 'pinch'
+    swipeAxis = 'none'
     isInteracting.value = true
     pinchStartDistance = Math.hypot(p2.x - p1.x, p2.y - p1.y)
     pinchStartScale = scale.value
     pinchStartMidX = (p1.x + p2.x) / 2
     pinchStartMidY = (p1.y + p2.y) / 2
-    stageRef.value?.setPointerCapture?.(event.pointerId)
+    tryCaptureStagePointer(event.pointerId)
     return
   }
 
@@ -298,14 +329,15 @@ function onStagePointerDown(event: PointerEvent) {
     gestureStartY = event.clientY
     gestureStartTx = tx.value
     gestureStartTy = ty.value
+    swipeAxis = 'none'
     if (isZoomed.value) {
       gestureMode = 'pan'
       isInteracting.value = true
-      stageRef.value?.setPointerCapture?.(event.pointerId)
+      tryCaptureStagePointer(event.pointerId)
     }
     else if (event.pointerType === 'touch') {
       gestureMode = 'swipe'
-      stageRef.value?.setPointerCapture?.(event.pointerId)
+      tryCaptureStagePointer(event.pointerId)
     }
     else {
       gestureMode = 'none'
@@ -347,6 +379,24 @@ function onStagePointerMove(event: PointerEvent) {
     const clamped = clampPan(gestureStartTx + dx, gestureStartTy + dy, scale.value)
     tx.value = clamped.x
     ty.value = clamped.y
+    return
+  }
+
+  if (gestureMode === 'swipe' && !isZoomed.value) {
+    const dx = event.clientX - gestureStartX
+    const dy = event.clientY - gestureStartY
+    if (swipeAxis === 'none' && Math.hypot(dx, dy) > 10) {
+      if (Math.abs(dy) > Math.abs(dx) * 1.2) {
+        swipeAxis = 'y'
+        hasDragged = true
+        isInteracting.value = true
+      }
+      else if (Math.abs(dx) > Math.abs(dy) * 1.2) {
+        swipeAxis = 'x'
+      }
+    }
+    if (swipeAxis === 'y')
+      ty.value = dy
   }
 }
 
@@ -354,22 +404,41 @@ function onStagePointerEnd(event: PointerEvent) {
   const prev = activePointers.get(event.pointerId)
   activePointers.delete(event.pointerId)
 
-  if (gestureMode === 'swipe' && prev && !isZoomed.value && props.photos.length > 1) {
+  let shouldClose = false
+  if (gestureMode === 'swipe' && prev && !isZoomed.value) {
     const dx = event.clientX - gestureStartX
     const dy = event.clientY - gestureStartY
-    if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+    if (Math.abs(dy) > 56 && Math.abs(dy) > Math.abs(dx) * 1.3) {
       hasDragged = true
+      suppressNextClick = true
+      shouldClose = true
+    }
+    else if (props.photos.length > 1 && Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      hasDragged = true
+      ty.value = 0
       if (dx > 0)
         goPrevious()
       else
         goNext()
     }
+    else if (event.type === 'pointerup' && event.pointerType === 'touch' && pointerDownOnBackdrop && !hasDragged && Math.hypot(dx, dy) < 12) {
+      suppressNextClick = true
+      shouldClose = true
+    }
+    else if (ty.value !== 0) {
+      ty.value = 0
+    }
   }
 
   if (activePointers.size === 0) {
     gestureMode = 'none'
+    swipeAxis = 'none'
+    pointerDownOnBackdrop = false
     isInteracting.value = false
   }
+
+  if (shouldClose)
+    emit('close')
 }
 
 function syncViewerImgLoaded() {
@@ -435,7 +504,10 @@ watch(() => props.open, (isOpen) => {
     clearZoomTimer()
     activePointers.clear()
     gestureMode = 'none'
+    swipeAxis = 'none'
     hasDragged = false
+    pointerDownOnBackdrop = false
+    suppressNextClick = false
     resetTransform(true)
     unlockBodyScroll()
   }
@@ -520,7 +592,8 @@ onUnmounted(() => {
           aria-modal="true"
           :aria-label="currentPhoto.caption || 'Photo viewer'"
           class="fixed inset-0 z-500 bg-[#050505] text-white select-none flex items-center justify-center overflow-hidden touch-none"
-          :class="isZoomed ? (isInteracting ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'"
+          :class="isZoomed ? (isInteracting ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-pointer'"
+          :style="stageBackdropStyle"
           @wheel="onStageWheel"
           @dblclick="onStageDblClick"
           @click="onStageClick"

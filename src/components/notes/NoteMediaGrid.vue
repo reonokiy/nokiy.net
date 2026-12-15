@@ -36,9 +36,14 @@ let activeLightboxTransition: ViewTransition | null = null
 let releaseLightboxScope: (() => void) | null = null
 let previousBodyOverflow = ''
 let hasScrollLock = false
+const lightboxDragY = ref(0)
+const lightboxDragging = ref(false)
 let touchStartX = 0
 let touchStartY = 0
 let trackingSwipe = false
+let touchSwipeAxis: 'none' | 'x' | 'y' = 'none'
+let touchStartOnBackdrop = false
+let suppressNextLightboxClick = false
 
 function setThumbRef(idx: number, el: Element | ComponentPublicInstance | null) {
   if (el instanceof HTMLElement)
@@ -288,25 +293,110 @@ function stepLightbox(delta: number) {
   lightboxIndex.value = (lightboxIndex.value + delta + images.value.length) % images.value.length
 }
 
+const lightboxBackdropStyle = computed<CSSProperties | undefined>(() => {
+  if (lightboxDragY.value === 0)
+    return undefined
+  const alpha = Math.max(0.45, 1 - Math.abs(lightboxDragY.value) / 420)
+  return {
+    backgroundColor: `rgba(5, 5, 5, ${alpha.toFixed(3)})`,
+  }
+})
+
+const lightboxDragStyle = computed<CSSProperties | undefined>(() => {
+  if (!lightboxDragging.value && lightboxDragY.value === 0)
+    return undefined
+  return {
+    transform: `translate3d(0, ${lightboxDragY.value}px, 0)`,
+    transition: lightboxDragging.value ? 'none' : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+  }
+})
+
+function onLightboxBackdropClick(event: MouseEvent) {
+  if (suppressNextLightboxClick) {
+    suppressNextLightboxClick = false
+    return
+  }
+  if (event.target instanceof Element && event.target.closest('.note-lightbox-frame, button, a'))
+    return
+  void closeLightbox()
+}
+
 function onLightboxTouchStart(event: TouchEvent) {
-  if (event.touches.length !== 1 || images.value.length <= 1)
+  if (event.touches.length !== 1)
+    return
+  if (event.target instanceof Element && event.target.closest('button, a'))
     return
   touchStartX = event.touches[0]!.clientX
   touchStartY = event.touches[0]!.clientY
   trackingSwipe = true
+  touchSwipeAxis = 'none'
+  touchStartOnBackdrop = !(event.target instanceof Element && event.target.closest('.note-lightbox-frame'))
+}
+
+function onLightboxTouchMove(event: TouchEvent) {
+  if (!trackingSwipe || event.touches.length !== 1)
+    return
+  const touch = event.touches[0]!
+  const dx = touch.clientX - touchStartX
+  const dy = touch.clientY - touchStartY
+  if (touchSwipeAxis === 'none' && Math.hypot(dx, dy) > 10) {
+    if (Math.abs(dy) > Math.abs(dx) * 1.2) {
+      touchSwipeAxis = 'y'
+      lightboxDragging.value = true
+    }
+    else if (Math.abs(dx) > Math.abs(dy) * 1.2) {
+      touchSwipeAxis = 'x'
+    }
+  }
+  if (touchSwipeAxis === 'y')
+    lightboxDragY.value = dy
 }
 
 function onLightboxTouchEnd(event: TouchEvent) {
   if (!trackingSwipe)
     return
   trackingSwipe = false
+  const wasBackdropTap = touchStartOnBackdrop
+  touchSwipeAxis = 'none'
+  touchStartOnBackdrop = false
+
   const touch = event.changedTouches[0]
-  if (!touch)
+  if (!touch) {
+    lightboxDragging.value = false
+    lightboxDragY.value = 0
     return
+  }
   const dx = touch.clientX - touchStartX
   const dy = touch.clientY - touchStartY
-  if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4)
+  if (Math.abs(dy) > 56 && Math.abs(dy) > Math.abs(dx) * 1.3) {
+    suppressNextLightboxClick = true
+    lightboxDragging.value = false
+    void closeLightbox()
+  }
+  else if (images.value.length > 1 && Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+    lightboxDragging.value = false
+    lightboxDragY.value = 0
     stepLightbox(dx > 0 ? -1 : 1)
+  }
+  else if (wasBackdropTap && Math.hypot(dx, dy) < 12) {
+    suppressNextLightboxClick = true
+    lightboxDragging.value = false
+    lightboxDragY.value = 0
+    event.preventDefault()
+    void closeLightbox()
+  }
+  else {
+    lightboxDragging.value = false
+    lightboxDragY.value = 0
+  }
+}
+
+function onLightboxTouchCancel() {
+  trackingSwipe = false
+  touchSwipeAxis = 'none'
+  touchStartOnBackdrop = false
+  lightboxDragging.value = false
+  lightboxDragY.value = 0
 }
 
 function videoPosterUrl(url?: string): string | undefined {
@@ -328,6 +418,12 @@ watch(lightboxIndex, (idx) => {
   }
   else {
     unlockBodyScroll()
+    lightboxDragging.value = false
+    lightboxDragY.value = 0
+    trackingSwipe = false
+    touchSwipeAxis = 'none'
+    touchStartOnBackdrop = false
+    suppressNextLightboxClick = false
   }
 }, { flush: 'post' })
 
@@ -470,12 +566,18 @@ onMounted(() => {
           role="dialog"
           aria-modal="true"
           :aria-label="activeLightbox.alt || 'Image preview'"
-          class="fixed inset-0 z-120 bg-[#050505] text-white select-none flex items-center justify-center p-4 sm:p-10 overflow-hidden"
-          @click.self="closeLightbox"
+          class="fixed inset-0 z-120 bg-[#050505] text-white select-none flex items-center justify-center p-4 sm:p-10 overflow-hidden touch-none cursor-pointer"
+          :style="lightboxBackdropStyle"
+          @click="onLightboxBackdropClick"
           @touchstart.passive="onLightboxTouchStart"
-          @touchend.passive="onLightboxTouchEnd"
+          @touchmove.passive="onLightboxTouchMove"
+          @touchend="onLightboxTouchEnd"
+          @touchcancel="onLightboxTouchCancel"
         >
-          <div class="note-lightbox-stage relative w-full h-full flex items-center justify-center pointer-events-none">
+          <div
+            class="note-lightbox-stage relative w-full h-full flex items-center justify-center pointer-events-none"
+            :style="lightboxDragStyle"
+          >
             <Transition
               :name="lightboxPhotoTransitionName"
               :css="!isLightboxTransitioning"
@@ -483,7 +585,7 @@ onMounted(() => {
             >
               <div
                 :key="activeLightbox.cid"
-                class="note-lightbox-frame relative isolate overflow-hidden rounded-sm flex items-center justify-center pointer-events-auto"
+                class="note-lightbox-frame relative isolate overflow-hidden rounded-sm flex items-center justify-center pointer-events-auto cursor-default"
                 :class="lightboxFrameStyle ? '' : 'max-w-full max-h-full'"
                 :style="[lightboxFrameStyle, lightboxFrameVtStyle]"
               >

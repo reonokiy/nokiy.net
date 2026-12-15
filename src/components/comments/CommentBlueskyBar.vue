@@ -23,14 +23,14 @@ const handleModel = computed({
     v-if="!viewer"
     class="flex-1 min-w-44 max-w-xs flex items-center gap-1.5 rounded bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus-within:bg-zinc-500/[0.12] border-0 px-3 py-1.5 transition-colors"
   >
-    <span class="text-xs sm:text-sm op45 select-none shrink-0" aria-hidden="true">@</span>
+    <span class="text-base sm:text-sm op45 select-none shrink-0" aria-hidden="true">@</span>
     <input
       v-model="handleModel"
       type="text"
       autocomplete="username"
       aria-label="Bluesky handle"
       placeholder="handle.bsky.social"
-      class="flex-1 min-w-0 bg-transparent border-0 p-0 font-sans text-xs sm:text-sm text-[var(--fg-deep)] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none"
+      class="flex-1 min-w-0 bg-transparent border-0 p-0 font-sans text-base sm:text-sm text-[var(--fg-deep)] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none"
       @keydown.enter.prevent="emit('signIn', handleModel)"
     >
   </div>

@@ -119,6 +119,7 @@ nokiy.net follows a monochrome, typographic editorial aesthetic (inspired by `an
 - **Public comment composer** (`CommentComposer.vue`, `CommentBlueskyBar.vue`):
   - No outer card container and no internal divider lines.
   - Textarea, `Name`, `Website`, and Bluesky handle fields are independent borderless flat matte surfaces (`rounded border-0 bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus:bg-zinc-500/[0.12]`) separated by clean spacing (`gap-2.5`).
+  - **Mobile anti-zoom typography**: All mobile text inputs and textareas use `>= 16px` (`text-base` / `text-base sm:text-sm`) so iOS Safari never auto-zooms the viewport on focus.
   - Submit button (`Post` / `Sign in`): borderless flat button (`rounded border-0`), solid high-contrast ink when enabled (`bg-zinc-900 dark:bg-zinc-100`) and flat matte fill when disabled (`disabled:bg-zinc-500/[0.10]`).
 - **Operator / admin forms** (`PhotoUploadForm.vue`, `PhotoMetadataForm.vue`, `src/pages/admin/photos/index.vue`, `src/components/ui/*`):
   - Share the exact same borderless flat matte field vocabulary (`rounded border-0 bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus-within:bg-zinc-500/[0.12]`), avoiding stacked borders and focus halo rings.
@@ -143,6 +144,7 @@ nokiy.net follows a monochrome, typographic editorial aesthetic (inspired by `an
   - 100% opaque flat contrasting matte sheets (`rounded bg-[#f4f4f5] dark:bg-[#141416]`) so overlapping controls stay crisp without borders, internal divider stacks, `backdrop-blur`, `shadow-*`, or scale bounce.
 - **Full-screen photo & image viewers** (`PhotoViewer.vue`, `PhotoFilmstrip.vue`, `NoteMediaGrid.vue`, `src/app.vue`):
   - Flat solid dark surface (`bg-[#050505]` or `bg-black/90`) and solid `#050505` filmstrip — **zero** `backdrop-blur`.
+  - Mobile & desktop dismiss ergonomics: use `touch-none cursor-pointer` on the backdrop so tapping outside the image frame (when not zoomed) and vertical swipe up/down (`> 56px`) both smoothly dismiss the lightbox without requiring the top-right close button.
 
 ### 3.8 Loading Skeletons
 
@@ -167,6 +169,7 @@ Before finishing any UI modification:
 
 ## 5. Changelog
 
+- **2026-12-15 (v3.3 — Mobile Lightbox Gestures & Comment Anti-Zoom)**: Fixed mobile backdrop tap-to-close (including iOS Safari touch tap handling and `cursor-pointer`) and added vertical swipe-up/down-to-dismiss with drag feedback (`touch-none`) across `PhotoViewer.vue`, `NoteMediaGrid.vue`, and `src/app.vue`; raised mobile font size on comment inputs/textarea (`CommentComposer.vue`, `CommentBlueskyBar.vue`) and admin search input to `16px` (`text-base`) to prevent iOS Safari focus auto-zoom.
 - **2026-12-15 (v3.2 — Unified Overscanned LQIP Image Placeholders)**: Unified pre-load image placeholder rendering across `NoteMediaGrid.vue`, `PhotoGrid.vue`, `photos/[rkey].vue`, `PhotoViewer.vue`, `PhotoFilmstrip.vue`, and `PhotoMetadataForm.vue` via `getPhotoPlaceholderStyle` using fixed-pixel negative-inset overscan (`inset: -32px` + `blur(20px) saturate(1.1)`, or compact `inset: -16px` + `blur(10px) saturate(1.1)`), eliminating raw unblurred mosaic blocks in note media and translucent edge-halo bleeding in photo grids/viewers, fading `PhotoGrid` placeholders out on load, and upgrading new server-side placeholders (`server/infra/pds/placeholder.ts`) to `32px` max-edge WebP (`quality: 55`).
 - **2026-12-15 (v3.1 — Mobile Safari & Complete View Transition Hardening)**: Replaced full-height `.vt-main`/`.vt-page-content` snapshots with viewport-bounded `root` snapshots + small pinned chrome (`vt-header`, `vt-section-nav` across both `SubNav` and all `/admin/photos*` routes), synchronized scroll restoration before snapshot capture (`src/app/router.options.ts`), fixed Safari `hasUAVisualTransition` swipe-back handling, cancelled-navigation cleanup, `toggleDark` large-viewport radius and concurrent scope exclusion, slug-aware photo Previous/Next direction and hero matching, `PhotoViewer` concrete aspect-ratio BlurHash frame and overlapping slide transitions, same-path query `filter` transitions, and shared-element View Transitions for `NoteMediaGrid` and global prose image lightboxes.
 - **2026-12-14 (v3 — Anti-Flicker & Zero-CLS Motion Rules)**: Documented simultaneous overlapping View Transitions, `.vt-main` vs `.vt-page-content` anchoring, photo-only hero morphing, in-thread seamless focus shifts, aspect-ratio media reservation, zero-comment skeleton suppression, and cross-referenced mandatory video/network/theme verification in `docs/testing-guidelines.md`.

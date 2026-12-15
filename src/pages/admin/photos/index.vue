@@ -155,7 +155,7 @@ watch(error, (err) => {
             type="search"
             aria-label="Filter photos"
             placeholder="Filter by caption, location, camera, tag..."
-            class="h-9 w-full rounded border-0 bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus:bg-zinc-500/[0.12] pl-8.5 pr-3 text-xs font-sans text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none transition-colors"
+            class="h-9 w-full rounded border-0 bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus:bg-zinc-500/[0.12] pl-8.5 pr-3 text-base sm:text-xs font-sans text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none transition-colors"
           >
         </div>
 

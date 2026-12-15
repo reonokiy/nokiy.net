@@ -20,11 +20,17 @@ const imageModel = ref<HTMLImageElement>()
 const imageAlt = ref<string>()
 const imageVtState = ref<'idle' | 'opening' | 'closing'>('idle')
 const imageMorph = ref(false)
+const imageDragY = ref(0)
+const imageDragging = ref(false)
 
 let imageVtSeq = 0
 let activeImageTransition: ViewTransition | null = null
 let activeSourceImg: HTMLImageElement | null = null
 let releaseImageScope: (() => void) | null = null
+let imageTouchStartX = 0
+let imageTouchStartY = 0
+let imageTrackingTouch = false
+let imageSuppressNextClick = false
 
 const isImageTransitioning = computed(() => imageVtState.value !== 'idle')
 const imageDialogTransitionName = computed(() => (isImageTransitioning.value ? '' : 'fade'))
@@ -55,6 +61,84 @@ const imageControlsVtStyle = computed<CSSProperties | undefined>(() =>
     ? { viewTransitionName: 'vt-viewer-controls' }
     : undefined,
 )
+
+const imageBackdropStyle = computed<CSSProperties | undefined>(() => {
+  if (imageDragY.value === 0)
+    return undefined
+  const alpha = Math.max(0.45, 0.9 * (1 - Math.abs(imageDragY.value) / 420))
+  return {
+    backgroundColor: `rgba(0, 0, 0, ${alpha.toFixed(3)})`,
+  }
+})
+
+const imageDragStyle = computed<CSSProperties | undefined>(() => {
+  if (!imageDragging.value && imageDragY.value === 0)
+    return undefined
+  return {
+    transform: `translate3d(0, ${imageDragY.value}px, 0)`,
+    transition: imageDragging.value ? 'none' : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+  }
+})
+
+function resetImageTouchState() {
+  imageTrackingTouch = false
+  imageDragging.value = false
+  imageDragY.value = 0
+}
+
+function onImageDialogClick() {
+  if (imageSuppressNextClick) {
+    imageSuppressNextClick = false
+    return
+  }
+  void closeImageModel()
+}
+
+function onImageTouchStart(event: TouchEvent) {
+  if (event.touches.length !== 1)
+    return
+  imageTouchStartX = event.touches[0]!.clientX
+  imageTouchStartY = event.touches[0]!.clientY
+  imageTrackingTouch = true
+}
+
+function onImageTouchMove(event: TouchEvent) {
+  if (!imageTrackingTouch || event.touches.length !== 1)
+    return
+  const dx = event.touches[0]!.clientX - imageTouchStartX
+  const dy = event.touches[0]!.clientY - imageTouchStartY
+  if (!imageDragging.value && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.2)
+    imageDragging.value = true
+  if (imageDragging.value)
+    imageDragY.value = dy
+}
+
+function onImageTouchEnd(event: TouchEvent) {
+  if (!imageTrackingTouch)
+    return
+  imageTrackingTouch = false
+  const touch = event.changedTouches[0]
+  if (!touch) {
+    resetImageTouchState()
+    return
+  }
+  const dx = touch.clientX - imageTouchStartX
+  const dy = touch.clientY - imageTouchStartY
+  if (Math.abs(dy) > 56 && Math.abs(dy) > Math.abs(dx) * 1.3) {
+    imageSuppressNextClick = true
+    imageDragging.value = false
+    void closeImageModel()
+  }
+  else if (Math.hypot(dx, dy) < 12) {
+    imageSuppressNextClick = true
+    resetImageTouchState()
+    event.preventDefault()
+    void closeImageModel()
+  }
+  else {
+    resetImageTouchState()
+  }
+}
 
 function isImgInViewport(el?: HTMLImageElement | null): boolean {
   if (!el || !el.isConnected)
@@ -173,6 +257,8 @@ async function closeImageModel() {
 
   if (!canUseViewTransitions()) {
     imageModel.value = undefined
+    resetImageTouchState()
+    imageSuppressNextClick = false
     return
   }
 
@@ -193,6 +279,7 @@ async function closeImageModel() {
   try {
     const transition = document.startViewTransition(async () => {
       imageModel.value = undefined
+      resetImageTouchState()
       if (canMorph) {
         targetImg.style.viewTransitionName = 'vt-viewer-photo'
         activeSourceImg = targetImg
@@ -204,11 +291,15 @@ async function closeImageModel() {
     await transition.finished
   }
   catch {
-    if (seq === imageVtSeq)
+    if (seq === imageVtSeq) {
       imageModel.value = undefined
+      resetImageTouchState()
+    }
   }
   finally {
     cleanupImageTransition(seq)
+    resetImageTouchState()
+    imageSuppressNextClick = false
   }
 }
 
@@ -298,10 +389,18 @@ onUnmounted(() => {
       role="dialog"
       aria-modal="true"
       :aria-label="imageAlt || 'Image preview'"
-      class="fixed inset-0 z-500 bg-black/90 flex items-center justify-center p-4 sm:p-8"
-      @click="closeImageModel"
+      class="fixed inset-0 z-500 bg-black/90 flex items-center justify-center p-4 sm:p-8 touch-none cursor-pointer"
+      :style="imageBackdropStyle"
+      @click="onImageDialogClick"
+      @touchstart.passive="onImageTouchStart"
+      @touchmove.passive="onImageTouchMove"
+      @touchend="onImageTouchEnd"
+      @touchcancel="resetImageTouchState"
     >
-      <div class="app-lightbox-stage relative w-full h-full flex items-center justify-center pointer-events-none">
+      <div
+        class="app-lightbox-stage relative w-full h-full flex items-center justify-center pointer-events-none"
+        :style="imageDragStyle"
+      >
         <div
           class="relative overflow-hidden rounded-sm flex items-center justify-center"
           :class="imageFrameStyle ? '' : 'max-w-full max-h-full'"
