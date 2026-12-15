@@ -37,6 +37,7 @@ export async function syncNotesFromPds(deps: {
     const { html: renderedHtml, excerpt } = await renderNoteMarkdown(value.content, {
       fetchRichLinkMetadata: deps.fetchRichLinkMetadata ?? true,
       fetchImpl: deps.fetchImpl,
+      validatePublicUrl: deps.validatePublicUrl,
     })
 
     let linkCard: CachedLinkCard | null = null

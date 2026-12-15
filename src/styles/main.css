@@ -632,6 +632,14 @@ a.smart-link:hover .smart-link-icon {
   opacity: 1;
 }
 
+.smart-link--youtube .smart-link-icon,
+.smart-link--bilibili .smart-link-icon {
+  width: 1.05em;
+  height: 1.05em;
+  vertical-align: -0.17em;
+  opacity: 1;
+}
+
 .smart-link-meta {
   margin-left: 0.35em;
   font-size: 0.85em;

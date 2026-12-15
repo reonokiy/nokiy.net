@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import type { NoteItem } from '#shared/atproto'
 import IconArrowUpRight from '~icons/ri/arrow-right-up-line'
+import IconBilibili from '~icons/ri/bilibili-fill'
+import IconClose from '~icons/ri/close-line'
 import IconLink from '~icons/ri/link'
+import IconPlay from '~icons/ri/play-fill'
+import IconYoutube from '~icons/ri/youtube-fill'
+import { parseVideoLink } from '#shared/atproto'
 
 const props = defineProps<{
   card: NonNullable<NoteItem['linkCard']>
@@ -18,10 +23,13 @@ const cardRef = ref<HTMLAnchorElement | null>(null)
 const thumbPhotoRef = ref<{ imgRef?: HTMLImageElement } | null>(null)
 const naturalRatio = ref<number | null>(null)
 const thumbWidthPx = ref<number | null>(null)
+const isPlayingVideo = ref(false)
 
 let resizeObserver: ResizeObserver | null = null
 let lastObservedCardWidth = 0
 let settleSteps = 0
+
+const videoInfo = computed(() => parseVideoLink(props.card.url))
 
 const hostname = computed(() => {
   try {
@@ -84,6 +92,10 @@ function handleImageLoad() {
   updateThumbWidth()
 }
 
+watch(() => props.card.url, () => {
+  isPlayingVideo.value = false
+})
+
 watch(() => props.card.thumbUrl, () => {
   naturalRatio.value = null
   thumbWidthPx.value = null
@@ -110,7 +122,117 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <div
+    v-if="videoInfo"
+    class="note-video-card overflow-hidden rounded bg-zinc-500/[0.07]"
+    :data-video-provider="videoInfo.provider"
+  >
+    <div
+      class="relative aspect-video w-full overflow-hidden"
+      :class="isPlayingVideo || card.thumbUrl ? 'bg-black' : 'bg-zinc-500/[0.08]'"
+    >
+      <iframe
+        v-if="isPlayingVideo"
+        :src="videoInfo.embedUrl"
+        :title="card.title || `${videoInfo.providerLabel} video`"
+        class="block w-full h-full border-0"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+        allowfullscreen
+        referrerpolicy="strict-origin-when-cross-origin"
+      />
+      <button
+        v-else
+        type="button"
+        :aria-label="`Play ${videoInfo.providerLabel} video${card.title ? `: ${card.title}` : ''}`"
+        class="group/play relative block w-full h-full p-0 border-0 bg-zinc-500/[0.08] cursor-pointer overflow-hidden text-left"
+        @click.stop.prevent="isPlayingVideo = true"
+      >
+        <AdaptivePhoto
+          v-if="card.thumbUrl"
+          :src="card.thumbUrl"
+          :blob-width="1200"
+          :lossless="false"
+          :alt="card.title || `${videoInfo.providerLabel} video thumbnail`"
+          loading="lazy"
+          decoding="async"
+          img-class="no-preview block w-full h-full object-cover m-0!"
+        />
+        <span
+          aria-hidden="true"
+          class="absolute inset-0 flex items-center justify-center transition-colors"
+          :class="card.thumbUrl
+            ? 'bg-black/15 group-hover/play:bg-black/25'
+            : 'bg-zinc-500/[0.08] group-hover/play:bg-zinc-500/[0.12]'"
+        >
+          <span
+            class="w-12 h-12 rounded-full flex items-center justify-center transition-colors"
+            :class="card.thumbUrl
+              ? 'bg-black/75 group-hover/play:bg-black/90 text-white'
+              : 'bg-zinc-900/80 dark:bg-zinc-100/90 text-white dark:text-zinc-900'"
+          >
+            <IconPlay class="w-5 h-5" />
+          </span>
+        </span>
+      </button>
+    </div>
+
+    <div class="px-3.5 py-2.5 flex flex-col gap-1">
+      <div class="flex items-center gap-1.5 text-xs text-[var(--fg)] op60">
+        <IconYoutube
+          v-if="videoInfo.provider === 'youtube'"
+          class="inline-block w-[1.15em] h-[1.15em] shrink-0 text-[#ff0000]"
+          aria-hidden="true"
+        />
+        <IconBilibili
+          v-else
+          class="inline-block w-[1.15em] h-[1.15em] shrink-0 text-[#00a1d6]"
+          aria-hidden="true"
+        />
+        <span class="truncate">{{ videoInfo.providerLabel }}</span>
+        <button
+          v-if="isPlayingVideo"
+          type="button"
+          class="ml-auto inline-flex items-center gap-0.5 bg-transparent border-0 p-0 text-xs text-inherit op75 hover:op100 cursor-pointer transition-opacity"
+          @click.stop.prevent="isPlayingVideo = false"
+        >
+          <IconClose class="w-[1.1em] h-[1.1em]" aria-hidden="true" />
+          <span>Close</span>
+        </button>
+        <a
+          :href="card.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          :class="isPlayingVideo ? 'ml-2' : 'ml-auto'"
+          class="inline-flex items-center gap-0.5 text-inherit op75 hover:op100 no-underline! border-b-0! transition-opacity shrink-0"
+          :aria-label="`Open on ${videoInfo.providerLabel}`"
+          @click.stop
+        >
+          <IconArrowUpRight class="inline-block w-[1.1em] h-[1.1em]" aria-hidden="true" />
+        </a>
+      </div>
+
+      <a
+        v-if="card.title"
+        :href="card.url"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="text-sm font-medium text-[var(--fg-deep)] hover:opacity-80 leading-snug line-clamp-2 no-underline! border-b-0! transition-opacity"
+        @click.stop
+      >
+        {{ card.title }}
+      </a>
+
+      <p
+        v-if="card.description"
+        class="m-0! text-xs text-[var(--fg)] op65 leading-relaxed line-clamp-2"
+      >
+        {{ card.description }}
+      </p>
+    </div>
+  </div>
+
   <a
+    v-else
     ref="cardRef"
     :href="card.url"
     target="_blank"

@@ -1,7 +1,8 @@
 import type { MarkdownIt as MarkdownItInstance, Token } from 'markdown-it'
+import { parseVideoLink } from '../../../shared/atproto'
 import { sanitizeExternalUrl } from '../security'
 
-export type RichLinkProviderId = 'github' | 'arxiv' | 'hackernews'
+export type RichLinkProviderId = 'github' | 'arxiv' | 'hackernews' | 'youtube' | 'bilibili'
 
 export interface ParsedRichLink {
   provider: RichLinkProviderId
@@ -43,6 +44,8 @@ const PROVIDER_ICON_SVG: Record<RichLinkProviderId, string> = {
   github: '<svg class="smart-link-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.001 2c-5.525 0-10 4.475-10 10a9.99 9.99 0 0 0 6.837 9.488c.5.087.688-.213.688-.476c0-.237-.013-1.024-.013-1.862c-2.512.463-3.162-.612-3.362-1.175c-.113-.288-.6-1.175-1.025-1.413c-.35-.187-.85-.65-.013-.662c.788-.013 1.35.725 1.538 1.025c.9 1.512 2.337 1.087 2.912.825c.088-.65.35-1.087.638-1.337c-2.225-.25-4.55-1.113-4.55-4.938c0-1.088.387-1.987 1.025-2.687c-.1-.25-.45-1.275.1-2.65c0 0 .837-.263 2.75 1.024a9.3 9.3 0 0 1 2.5-.337c.85 0 1.7.112 2.5.337c1.913-1.3 2.75-1.024 2.75-1.024c.55 1.375.2 2.4.1 2.65c.637.7 1.025 1.587 1.025 2.687c0 3.838-2.337 4.688-4.562 4.938c.362.312.675.912.675 1.85c0 1.337-.013 2.412-.013 2.75c0 .262.188.574.688.474A10.02 10.02 0 0 0 22 12c0-5.525-4.475-10-10-10"/></svg>',
   arxiv: '<svg class="smart-link-icon" viewBox="72.8 0 111.12 111.12" aria-hidden="true"><path fill="#aa142d" d="M127.98,55.61l-32.74,38.85c-1.29,1.37-2.08,3.78-1.36,5.5.75,1.8,2.46,2.91,4.4,2.91,1.09,0,1.99-.38,3.16-1.56l40.19-42.71c1.6-1.69,1.62-4.33.04-6.04l-13.68,3.05Z"/><path fill="#7c7469" d="M127.98,55.61l31.19-38.27c1.49-1.99,2.2-3.03,1.49-4.72-.74-1.77-2.59-3.16-4.48-3.16h0c-1.06,0-1.72.09-3.01,1.11l-38.63,41.76c-1.72,1.84-1.71,4.7.02,6.53l47.79,51.07c1.02,1.05,2.05,1.19,3.14,1.19,1.93,0,3.19-1.14,4.03-2.82.72-1.73-.08-3.44-1.4-5.23l-40.12-47.46Z"/><path fill="#aa142d" d="M141.67,52.56L95,2.13S93.29.04,91.48,0s-3.6,1.02-4.34,2.79c-.7,1.69-.2,2.88,1.35,5.1l40.09,48.42Z"/></svg>',
   hackernews: '<svg class="smart-link-icon" viewBox="4 4 188 188" aria-hidden="true"><rect x="4" y="4" width="188" height="188" rx="24" fill="#f60"/><path fill="#fff" d="M73.25 45.01 96 92.4l22.75-47.39h19.56L103.99 109.5v41.49H88.01V109.5L53.69 45.01z"/></svg>',
+  youtube: '<svg class="smart-link-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#ff0000" d="M21.582 6.186a2.506 2.506 0 0 0-1.768-1.768C18.254 4 12 4 12 4s-6.254 0-7.814.418c-.86.23-1.538.908-1.768 1.768C2 7.746 2 12 2 12s0 4.254.418 5.814c.23.86.908 1.538 1.768 1.768C5.746 20 12 20 12 20s6.254 0 7.814-.418a2.506 2.506 0 0 0 1.768-1.768C22 16.254 22 12 22 12s0-4.254-.418-5.814Z"/><path fill="#fff" d="M10 15.464V8.536L16 12l-6 3.464Z"/></svg>',
+  bilibili: '<svg class="smart-link-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#00a1d6" d="M18.223 3.086a1.25 1.25 0 0 1 0 1.768L17.08 5.996h1.17A3.75 3.75 0 0 1 22 9.747v7.5a3.75 3.75 0 0 1-3.75 3.75H5.75A3.75 3.75 0 0 1 2 17.247v-7.5a3.75 3.75 0 0 1 3.75-3.75h1.166L5.775 4.855a1.25 1.25 0 1 1 1.767-1.768l2.652 2.652c.079.079.145.165.198.257h3.213c.053-.092.12-.18.199-.258l2.651-2.652a1.25 1.25 0 0 1 1.768 0ZM8.5 11.747a1.25 1.25 0 0 0-1.25 1.25v1.25a1.25 1.25 0 1 0 2.5 0v-1.25a1.25 1.25 0 0 0-1.25-1.25Zm7 0a1.25 1.25 0 0 0-1.25 1.25v1.25a1.25 1.25 0 1 0 2.5 0v-1.25a1.25 1.25 0 0 0-1.25-1.25Z"/></svg>',
 }
 
 const GITHUB_RESERVED_OWNERS = new Set([
@@ -555,10 +558,109 @@ const hackerNewsProvider: RichLinkProvider = {
   },
 }
 
+function cleanVideoSmartLabel(raw: string, maxUnits = 44): string | undefined {
+  const cleaned = cleanTitle(raw)
+  if (!cleaned)
+    return undefined
+  let units = 0
+  let result = ''
+  for (const ch of cleaned) {
+    const charUnits = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch) ? 2 : 1
+    if (units + charUnits > maxUnits)
+      return `${result.trimEnd()}…`
+    units += charUnits
+    result += ch
+  }
+  return result
+}
+
+const youtubeProvider: RichLinkProvider = {
+  id: 'youtube',
+  match(_parsedUrl, rawUrl) {
+    const video = parseVideoLink(rawUrl)
+    if (!video || video.provider !== 'youtube')
+      return null
+
+    return {
+      provider: 'youtube',
+      canonicalKey: `youtube:${video.videoId}`,
+      url: video.canonicalUrl,
+      fallbackLabel: video.videoId,
+      fallbackMeta: 'YouTube',
+      async fetchMetadata(fetchImpl) {
+        const endpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${video.videoId}`)}&format=json`
+        const res = await fetchImpl(endpoint, {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        })
+        if (!res.ok)
+          return null
+        const data = await res.json() as { title?: unknown, author_name?: unknown }
+        const fullTitle = typeof data.title === 'string' ? cleanTitle(data.title) : undefined
+        const label = fullTitle ? cleanVideoSmartLabel(fullTitle) : undefined
+        if (!fullTitle || !label)
+          return null
+        const author = typeof data.author_name === 'string' ? cleanTitle(data.author_name, 30) : undefined
+        return {
+          label,
+          ...(author ? { meta: author } : {}),
+          tooltip: author ? `${fullTitle} · ${author}` : fullTitle,
+        }
+      },
+    }
+  },
+}
+
+const bilibiliProvider: RichLinkProvider = {
+  id: 'bilibili',
+  match(_parsedUrl, rawUrl) {
+    const video = parseVideoLink(rawUrl)
+    if (!video || video.provider !== 'bilibili')
+      return null
+
+    const idLabel = video.bvid ?? (video.aid ? `av${video.aid}` : '')
+    if (!idLabel)
+      return null
+
+    return {
+      provider: 'bilibili',
+      canonicalKey: `bilibili:${idLabel}`,
+      url: video.canonicalUrl,
+      fallbackLabel: idLabel,
+      async fetchMetadata(fetchImpl) {
+        const res = await fetchImpl(
+          `https://www.vxbilibili.com/oembed/video?id=${encodeURIComponent(idLabel)}&lang=zh-cn`,
+          {
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+          },
+        )
+        if (!res.ok)
+          return null
+        const payload = await res.json() as { title?: unknown, author_name?: unknown }
+        const fullTitle = typeof payload.title === 'string' ? cleanTitle(payload.title) : undefined
+        const label = fullTitle ? cleanVideoSmartLabel(fullTitle) : undefined
+        if (!fullTitle || !label)
+          return null
+        const author = typeof payload.author_name === 'string'
+          ? cleanTitle(payload.author_name, 30)
+          : undefined
+        return {
+          label,
+          meta: idLabel,
+          tooltip: author ? `${fullTitle} · ${author}` : `${fullTitle} · ${idLabel}`,
+        }
+      },
+    }
+  },
+}
+
 export const DEFAULT_RICH_LINK_PROVIDERS: readonly RichLinkProvider[] = [
   githubProvider,
   arxivProvider,
   hackerNewsProvider,
+  youtubeProvider,
+  bilibiliProvider,
 ]
 
 export function matchRichLink(
@@ -777,6 +879,8 @@ export async function applyRichLinksToTokens(
         continue
 
       const open = children[item.openIdx]!
+      if (resolved.url)
+        open.attrSet('href', resolved.url)
       const existingClass = open.attrGet('class')
       const nextClass = [existingClass, 'smart-link', `smart-link--${resolved.provider}`]
         .filter(Boolean)

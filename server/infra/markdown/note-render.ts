@@ -1,12 +1,15 @@
-import type { MarkdownIt as MarkdownItInstance } from 'markdown-it'
+import type { MarkdownIt as MarkdownItInstance, Token } from 'markdown-it'
 import MarkdownIt from 'markdown-it'
 import LinkAttributes from 'markdown-it-link-attributes'
+import { isBilibiliShortUrl, parseVideoLink } from '../../../shared/atproto'
+import { expandBilibiliShortUrl } from '../link-preview'
 import { highlightOutlineCode } from './highlight'
 import { applyRichLinksToExcerpt, applyRichLinksToTokens } from './rich-links'
 
 export interface RenderNoteMarkdownOptions {
   fetchRichLinkMetadata?: boolean
   fetchImpl?: typeof fetch
+  validatePublicUrl?: (url: string) => Promise<void>
 }
 
 export interface RenderedNoteMarkdown {
@@ -167,6 +170,104 @@ export function extractNoteExcerpt(markdown: string, maxLength = 140): string {
   return `${plain.slice(0, maxLength - 1).trimEnd()}…`
 }
 
+function isSameBareUrl(text: string, href: string): boolean {
+  const norm = (v: string) => v.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase()
+  return norm(text) === norm(href)
+}
+
+async function expandBilibiliShortLinksInTokens(
+  tokens: Token[],
+  options: RenderNoteMarkdownOptions,
+): Promise<Map<string, string>> {
+  const rewritten = new Map<string, string>()
+  const targets: Array<{ open: Token, textTokens: Token[], href: string, visibleText: string }> = []
+  const uniqueShortUrls = new Set<string>()
+
+  function collect(list: Token[]) {
+    for (const token of list) {
+      if (token.type === 'inline' && token.children?.length) {
+        const children = token.children
+        for (let i = 0; i < children.length; i++) {
+          const open = children[i]!
+          if (open.type !== 'link_open')
+            continue
+          const rawHref = open.attrGet('href')
+          const href = typeof rawHref === 'string' ? rawHref.trim() : ''
+          if (!href)
+            continue
+
+          const isShort = isBilibiliShortUrl(href)
+          const directB23 = !isShort && /^https?:\/\/b23\.tv\//i.test(href) ? parseVideoLink(href) : null
+          if (!isShort && !directB23)
+            continue
+
+          const textTokens: Token[] = []
+          let onlyPlainText = true
+          let visibleText = ''
+          let closeIdx = -1
+          for (let j = i + 1; j < children.length; j++) {
+            const child = children[j]!
+            if (child.type === 'link_close') {
+              closeIdx = j
+              break
+            }
+            if (child.type === 'text') {
+              textTokens.push(child)
+              visibleText += child.content
+            }
+            else {
+              onlyPlainText = false
+            }
+          }
+          if (closeIdx < 0)
+            continue
+
+          targets.push({ open, textTokens: onlyPlainText ? textTokens : [], href, visibleText })
+          uniqueShortUrls.add(href)
+          i = closeIdx
+        }
+      }
+      else if (token.children?.length) {
+        collect(token.children)
+      }
+    }
+  }
+
+  collect(tokens)
+  if (uniqueShortUrls.size === 0)
+    return rewritten
+
+  await Promise.all([...uniqueShortUrls].map(async (href) => {
+    const direct = parseVideoLink(href)
+    if (direct?.provider === 'bilibili') {
+      rewritten.set(href, direct.canonicalUrl)
+      return
+    }
+    if (options.fetchRichLinkMetadata === false)
+      return
+    const expanded = await expandBilibiliShortUrl(href, {
+      fetchImpl: options.fetchImpl,
+      validatePublicUrl: options.validatePublicUrl,
+    })
+    if (expanded !== href)
+      rewritten.set(href, expanded)
+  }))
+
+  for (const item of targets) {
+    const canonical = rewritten.get(item.href)
+    if (!canonical)
+      continue
+    item.open.attrSet('href', canonical)
+    if (item.textTokens.length > 0 && isSameBareUrl(item.visibleText, item.href)) {
+      item.textTokens[0]!.content = canonical
+      for (let k = 1; k < item.textTokens.length; k++)
+        item.textTokens[k]!.content = ''
+    }
+  }
+
+  return rewritten
+}
+
 export async function renderNoteMarkdown(
   sourceMarkdown: string,
   options: RenderNoteMarkdownOptions = {},
@@ -204,14 +305,19 @@ export async function renderNoteMarkdown(
   }
   md.renderer.rules.fence = (items, index) => fences.get(items[index]!) || ''
 
+  const expandedShortLinks = await expandBilibiliShortLinksInTokens(tokens, options)
+
   const resolvedLinks = await applyRichLinksToTokens(md, tokens, {
     fetchMetadata: options.fetchRichLinkMetadata,
     fetchImpl: options.fetchImpl,
   })
 
   const html = md.renderer.render(tokens, md.options, {})
+  let excerptSource = trimmed
+  for (const [shortUrl, canonicalUrl] of expandedShortLinks)
+    excerptSource = excerptSource.split(shortUrl).join(canonicalUrl)
   return {
     html,
-    excerpt: extractNoteExcerpt(applyRichLinksToExcerpt(trimmed, resolvedLinks)),
+    excerpt: extractNoteExcerpt(applyRichLinksToExcerpt(excerptSource, resolvedLinks)),
   }
 }

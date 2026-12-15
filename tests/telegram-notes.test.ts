@@ -27,7 +27,7 @@ import { buildTelegramChannelRkey, extractForwardedInfo, telegramEntitiesToMarkd
 import { importTelegramExportToPds } from '../server/ingest/telegram/import-export'
 import { syncTelegramMessagesToPds } from '../server/ingest/telegram/sync-to-pds'
 import { syncNotesFromPds } from '../server/projections/notes.projector'
-import { CURRENT_PDS_SCHEMA_VERSION, NOTE_COLLECTION } from '../shared/atproto'
+import { CURRENT_PDS_SCHEMA_VERSION, formatVideoDuration, isBilibiliShortUrl, NOTE_COLLECTION, parseVideoLink } from '../shared/atproto'
 
 const SAMPLE_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -781,4 +781,171 @@ test('importTelegramExportToPds merges consecutive album photos and supports exp
   finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('parseVideoLink and resolveCachedLinkPreview handle YouTube and Bilibili (including b23.tv short links)', async () => {
+  const ytWatch = parseVideoLink('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m30s')
+  assert.equal(ytWatch?.provider, 'youtube')
+  assert.equal(ytWatch?.videoId, 'dQw4w9WgXcQ')
+  assert.equal(ytWatch?.startSeconds, 90)
+  assert.equal(ytWatch?.embedUrl, 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0&start=90')
+
+  const ytShort = parseVideoLink('https://youtu.be/dQw4w9WgXcQ?t=45')
+  assert.equal(ytShort?.provider, 'youtube')
+  assert.equal(ytShort?.startSeconds, 45)
+
+  const ytShorts = parseVideoLink('https://www.youtube.com/shorts/dQw4w9WgXcQ')
+  assert.equal(ytShorts?.provider, 'youtube')
+  assert.equal(ytShorts?.videoId, 'dQw4w9WgXcQ')
+
+  const biliBv = parseVideoLink('https://www.bilibili.com/video/BV1xx411c7mD?p=2&t=30')
+  assert.equal(biliBv?.provider, 'bilibili')
+  assert.equal(biliBv?.bvid, 'BV1xx411c7mD')
+  assert.equal(biliBv?.page, 2)
+  assert.equal(biliBv?.startSeconds, 30)
+  assert.match(biliBv!.embedUrl, /player\.bilibili\.com\/player\.html\?bvid=BV1xx411c7mD&page=2&high_quality=1&danmaku=0&autoplay=1&t=30/)
+
+  const biliAv = parseVideoLink('https://m.bilibili.com/video/av170001')
+  assert.equal(biliAv?.provider, 'bilibili')
+  assert.equal(biliAv?.aid, '170001')
+
+  assert.equal(isBilibiliShortUrl('https://b23.tv/abc1234'), true)
+  assert.equal(isBilibiliShortUrl('https://b23.tv/BV1xx411c7mD'), false)
+  assert.equal(parseVideoLink('https://example.com/watch?v=12345678901'), null)
+  assert.equal(formatVideoDuration(95), '1:35')
+  assert.equal(formatVideoDuration(3665), '1:01:05')
+
+  const repo = createMemoryRepository()
+  const seenHeaders: Record<string, Record<string, string>> = {}
+  const mockFetch = (async (input: string | URL, init?: RequestInit) => {
+    const u = String(input)
+    const headers = (init?.headers ?? {}) as Record<string, string>
+    seenHeaders[u] = headers
+
+    if (u.startsWith('https://www.youtube.com/oembed?')) {
+      return new Response(
+        JSON.stringify({
+          title: 'YouTube Demo Video',
+          author_name: 'Nokiy Channel',
+          thumbnail_url: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    }
+    if (u === 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg') {
+      return new Response(SAMPLE_PNG, { status: 200, headers: { 'content-type': 'image/png' } })
+    }
+    if (u === 'https://b23.tv/short99') {
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'https://www.bilibili.com/video/BV1xx411c7mD?p=1' },
+      })
+    }
+    if (u === 'https://www.vxbilibili.com/oembed/video?id=BV1xx411c7mD&lang=zh-cn') {
+      return new Response(
+        JSON.stringify({
+          title: 'Bilibili Demo Video',
+          author_name: 'UP Tester',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    }
+    if (u === 'https://www.vxbilibili.com/video/BV1xx411c7mD') {
+      return new Response(
+        '<html><head><meta property="og:title" content="Bilibili Demo Video"><meta property="og:description" content="A great video description"><meta property="og:image" content="https://i0.hdslb.com/bfs/archive/demo.png"></head></html>',
+        { status: 200, headers: { 'content-type': 'text/html' } },
+      )
+    }
+    if (u === 'https://i0.hdslb.com/bfs/archive/demo.png') {
+      return new Response(SAMPLE_PNG, { status: 200, headers: { 'content-type': 'image/png' } })
+    }
+    return new Response('not found', { status: 404 })
+  }) as unknown as typeof fetch
+
+  const ytRes = await resolveCachedLinkPreview({
+    markdown: 'Watch https://youtu.be/dQw4w9WgXcQ',
+    repo,
+    fetchImpl: mockFetch,
+    validatePublicUrl: async () => {},
+  })
+  assert.equal(ytRes.linkCard?.title, 'YouTube Demo Video')
+  assert.equal(ytRes.linkCard?.description, 'Nokiy Channel')
+  assert.equal(ytRes.linkCard?.url, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+  assert.ok(ytRes.linkCard?.thumbHash && isValidLinkPreviewThumbHash(ytRes.linkCard.thumbHash))
+
+  const biliRes = await resolveCachedLinkPreview({
+    markdown: '看这个 https://b23.tv/short99',
+    repo,
+    fetchImpl: mockFetch,
+    validatePublicUrl: async () => {},
+  })
+  assert.equal(biliRes.linkCard?.title, 'Bilibili Demo Video')
+  assert.equal(biliRes.linkCard?.description, 'UP Tester — A great video description')
+  assert.equal(biliRes.linkCard?.url, 'https://www.bilibili.com/video/BV1xx411c7mD')
+  assert.ok(biliRes.linkCard?.thumbHash && isValidLinkPreviewThumbHash(biliRes.linkCard.thumbHash))
+  assert.equal(seenHeaders['https://i0.hdslb.com/bfs/archive/demo.png']?.Referer, 'https://www.bilibili.com/')
+
+  // When Bilibili API returns 412 (e.g. datacenter IP WAF), b23.tv still resolves to a playable fallback card.
+  const blockedFetch = (async (input: string | URL) => {
+    const u = String(input)
+    if (u === 'https://b23.tv/rpvkHZF') {
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'https://www.bilibili.com/video/BV1YvkSzDENs?p=1' },
+      })
+    }
+    return new Response('<html><head><title>出错啦! - bilibili.com</title></head></html>', {
+      status: 412,
+      headers: { 'content-type': 'text/html' },
+    })
+  }) as unknown as typeof fetch
+
+  const biliFallback = await resolveCachedLinkPreview({
+    markdown: '看看 https://b23.tv/rpvkHZF',
+    repo,
+    fetchImpl: blockedFetch,
+    validatePublicUrl: async () => {},
+  })
+  assert.equal(biliFallback.linkCard?.url, 'https://www.bilibili.com/video/BV1YvkSzDENs')
+  assert.equal(biliFallback.linkCard?.title, 'Bilibili · BV1YvkSzDENs')
+
+  // Verify renderNoteMarkdown expands b23.tv to BV URL and renders Bilibili & YouTube smart-link pills.
+  const smartVideoFetch = (async (input: string | URL) => {
+    const u = String(input)
+    if (u === 'https://b23.tv/rpvkHZF') {
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'https://www.bilibili.com/video/BV1YvkSzDENs?p=1' },
+      })
+    }
+    if (u.startsWith('https://api.bilibili.com/')) {
+      return new Response('blocked', { status: 412 })
+    }
+    if (u.startsWith('https://www.vxbilibili.com/oembed/video?id=BV1YvkSzDENs')) {
+      return new Response(
+        JSON.stringify({ title: 'Bili Smart Title', author_name: 'UP Demo' }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    }
+    if (u.startsWith('https://www.youtube.com/oembed?')) {
+      return new Response(
+        JSON.stringify({ title: 'YT Smart Title', author_name: 'YT Channel' }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    }
+    return new Response('not found', { status: 404 })
+  }) as unknown as typeof fetch
+
+  const renderedSmart = await renderNoteMarkdown(
+    '看 https://b23.tv/rpvkHZF 和 https://youtu.be/dQw4w9WgXcQ',
+    { fetchRichLinkMetadata: true, fetchImpl: smartVideoFetch, validatePublicUrl: async () => {} },
+  )
+  assert.doesNotMatch(renderedSmart.html, /b23\.tv/)
+  assert.match(renderedSmart.html, /href="https:\/\/www\.bilibili\.com\/video\/BV1YvkSzDENs"/)
+  assert.match(renderedSmart.html, /smart-link--bilibili/)
+  assert.match(renderedSmart.html, /Bili Smart Title/)
+  assert.match(renderedSmart.html, /BV1YvkSzDENs/)
+  assert.match(renderedSmart.html, /href="https:\/\/www\.youtube\.com\/watch\?v=dQw4w9WgXcQ"/)
+  assert.match(renderedSmart.html, /smart-link--youtube/)
+  assert.match(renderedSmart.html, /YT Smart Title/)
 })

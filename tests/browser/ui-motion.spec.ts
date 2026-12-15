@@ -309,6 +309,26 @@ test('mobile viewport navigation, scrolled clicks, filter transitions, note ligh
       commentCount: 0,
       createdAt: '2026-12-10T10:00:00.000Z',
     },
+    {
+      rkey: 'mobile-note-video',
+      cid: 'bafyreimob2',
+      path: '/notes/mobile-note-video',
+      contentMd: 'Check https://www.bilibili.com/video/BV1xx411c7mD',
+      renderedHtml: '<p>Check <a href="https://www.bilibili.com/video/BV1xx411c7mD">https://www.bilibili.com/video/BV1xx411c7mD</a></p>',
+      excerpt: 'Check https://www.bilibili.com/video/BV1xx411c7mD',
+      lang: 'en',
+      tags: [],
+      media: [],
+      linkCard: {
+        url: 'https://www.bilibili.com/video/BV1xx411c7mD',
+        title: 'Bilibili Preview Test',
+        description: 'UP Tester · 3:05',
+        thumbUrl: makeSvg('Bili Thumb', '#0f172a'),
+      },
+      forwarded: false,
+      commentCount: 0,
+      createdAt: '2026-12-09T10:00:00.000Z',
+    },
   ]
 
   await page.route('**/api/photos?*', async (route) => {
@@ -332,6 +352,20 @@ test('mobile viewport navigation, scrolled clicks, filter transitions, note ligh
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({ ...noteItems[0], ancestors: [], replies: [] }),
+    })
+  })
+  await page.route('**/api/notes/mobile-note-video', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ...noteItems[1], ancestors: [], replies: [] }),
+    })
+  })
+  await page.route('https://player.bilibili.com/**', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/html; charset=utf-8',
+      body: '<!doctype html><html><body style="margin:0;background:#000"></body></html>',
     })
   })
   await page.route('**/api/notes?*', async (route) => {
@@ -471,6 +505,14 @@ test('mobile viewport navigation, scrolled clicks, filter transitions, note ligh
   })
   await expect(page.locator('[role="dialog"]')).toHaveCount(0)
   await page.waitForFunction(() => !document.documentElement.classList.contains('vt-viewer'), undefined, { timeout: 2000 })
+
+  // Verify Bilibili video preview card renders thumbnail + play button and swaps in-place to embed iframe without navigating.
+  const biliCard = page.locator('[data-video-provider="bilibili"]')
+  await expect(biliCard).toBeVisible()
+  await expect(biliCard.locator('iframe')).toHaveCount(0)
+  await biliCard.locator('button[aria-label^="Play Bilibili video"]').click()
+  await expect(biliCard.locator('iframe[src*="player.bilibili.com/player.html"]')).toBeVisible()
+  await expect(page).toHaveURL(/\/notes$/)
 
   // Clicking hashtag on /notes triggers same-path filter View Transition.
   await page.evaluate(() => {

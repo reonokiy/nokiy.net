@@ -92,6 +92,16 @@ const activeLightbox = computed(() =>
   lightboxIndex.value !== null ? images.value[lightboxIndex.value] ?? null : null,
 )
 
+const lightboxPreviewSrc = computed<string | undefined>(() => {
+  const idx = lightboxIndex.value
+  if (idx === null || !import.meta.client)
+    return undefined
+  const thumbImg = thumbEls.get(idx)?.querySelector('img') as HTMLImageElement | null
+  if (thumbImg?.complete && thumbImg.naturalWidth > 0)
+    return thumbImg.currentSrc || thumbImg.src || undefined
+  return undefined
+})
+
 const isLightboxTransitioning = computed(() => lightboxVtState.value !== 'idle')
 const lightboxDialogTransitionName = computed(() => (isLightboxTransitioning.value ? '' : 'fade'))
 const lightboxPhotoTransitionName = computed(() =>
@@ -590,12 +600,20 @@ onMounted(() => {
                 :style="[lightboxFrameStyle, lightboxFrameVtStyle]"
               >
                 <div
-                  v-if="activeLightbox.placeholder"
+                  v-if="activeLightbox.placeholder && !lightboxPreviewSrc"
                   aria-hidden="true"
                   class="absolute z-0 pointer-events-none transition-opacity duration-200"
                   :class="lightboxLoaded ? 'opacity-0' : 'opacity-100'"
                   :style="imagePlaceholderStyle(activeLightbox)"
                 />
+                <img
+                  v-if="lightboxPreviewSrc"
+                  v-show="!lightboxLoaded"
+                  :src="lightboxPreviewSrc"
+                  alt=""
+                  aria-hidden="true"
+                  class="no-preview absolute inset-0 z-0 block w-full h-full object-contain m-0! pointer-events-none"
+                >
                 <AdaptivePhoto
                   ref="lightboxPhotoRef"
                   :src="activeLightbox.originalUrl || activeLightbox.url"
@@ -607,9 +625,10 @@ onMounted(() => {
                   decoding="async"
                   :img-class="[
                     lightboxFrameStyle
-                      ? 'no-preview relative z-1 block w-full h-full object-contain m-0! transition-opacity duration-150'
-                      : 'no-preview relative z-1 block max-w-full max-h-[88vh] w-auto! h-auto! object-contain m-0! transition-opacity duration-150',
-                    lightboxLoaded || !activeLightbox.placeholder ? 'opacity-100' : 'opacity-0',
+                      ? 'no-preview relative z-1 block w-full h-full object-contain m-0!'
+                      : 'no-preview relative z-1 block max-w-full max-h-[88vh] w-auto! h-auto! object-contain m-0!',
+                    lightboxPreviewSrc ? '' : 'transition-opacity duration-150',
+                    lightboxLoaded || (!activeLightbox.placeholder && !lightboxPreviewSrc) ? 'opacity-100' : 'opacity-0',
                   ].join(' ')"
                   @load="lightboxLoaded = true"
                   @error="lightboxLoaded = true"

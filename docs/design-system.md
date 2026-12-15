@@ -126,7 +126,7 @@ nokiy.net follows a monochrome, typographic editorial aesthetic (inspired by `an
 
 ### 3.4 Link Previews & Photography Metadata
 
-- **Link previews** (`NoteLinkCard.vue`): Borderless flat matte block (`rounded bg-zinc-500/[0.07] hover:bg-zinc-500/[0.12]`), matching `.shiki` code blocks — zero borders, zero divider lines, zero shadow, zero hover scale-lift.
+- **Link previews & video previews** (`NoteLinkCard.vue`): Borderless flat matte block (`rounded bg-zinc-500/[0.07] hover:bg-zinc-500/[0.12]`), matching `.shiki` code blocks — zero borders, zero divider lines, zero shadow, zero hover scale-lift. YouTube and Bilibili video URLs render a flat 16:9 thumbnail preview with a solid flat play button (`bg-black/75`, zero blur/shadow) and platform badge, swapping in-place to the embedded player (`youtube-nocookie.com` / `player.bilibili.com`) only on click (0.000 CLS, zero third-party iframe load until clicked).
 - **Photo EXIF & Histogram** (`PhotoExifPanel.vue`, `PhotoHistogram.vue`): EXIF metadata sits directly on the open flat canvas separated solely by whitespace (no card box and no top/bottom divider lines); the RGB histogram renders as a clean borderless `rounded` flat canvas beside it.
 
 ### 3.5 Banners, Notices & Auth States
@@ -144,7 +144,7 @@ nokiy.net follows a monochrome, typographic editorial aesthetic (inspired by `an
   - 100% opaque flat contrasting matte sheets (`rounded bg-[#f4f4f5] dark:bg-[#141416]`) so overlapping controls stay crisp without borders, internal divider stacks, `backdrop-blur`, `shadow-*`, or scale bounce.
 - **Full-screen photo & image viewers** (`PhotoViewer.vue`, `PhotoFilmstrip.vue`, `NoteMediaGrid.vue`, `src/app.vue`):
   - Flat solid dark surface (`bg-[#050505]` or `bg-black/90`) and solid `#050505` filmstrip — **zero** `backdrop-blur`.
-  - Mobile & desktop dismiss ergonomics: use `touch-none cursor-pointer` on the backdrop so tapping outside the image frame (when not zoomed) and vertical swipe up/down (`> 56px`) both smoothly dismiss the lightbox without requiring the top-right close button.
+  - Mobile & desktop dismiss ergonomics: use `touch-none cursor-pointer` on the backdrop so tapping outside the image frame (when not zoomed) and vertical swipe up/down (`> 56px`) both smoothly dismiss the lightbox without requiring the top-right close button. `NoteMediaGrid` lightbox immediately displays the already-loaded display thumbnail and swaps in the higher-resolution image in-place once decoded (no blurry downgrade flash).
 
 ### 3.8 Loading Skeletons
 
@@ -169,6 +169,7 @@ Before finishing any UI modification:
 
 ## 5. Changelog
 
+- **2026-12-15 (v3.4 — Bilibili/YouTube Video Previews & Progressive Note Lightbox)**: Added shared YouTube/Bilibili video URL parsing (`shared/video-links.ts`), YouTube oEmbed + Bilibili view API (`b23.tv` redirect expansion & `hdslb.com` Referer support) in `server/infra/link-preview.ts`, flat click-to-play 16:9 video preview cards in `NoteLinkCard.vue`, and progressive already-loaded thumbnail → high-res in-place swap in `NoteMediaGrid.vue` lightbox.
 - **2026-12-15 (v3.3 — Mobile Lightbox Gestures & Comment Anti-Zoom)**: Fixed mobile backdrop tap-to-close (including iOS Safari touch tap handling and `cursor-pointer`) and added vertical swipe-up/down-to-dismiss with drag feedback (`touch-none`) across `PhotoViewer.vue`, `NoteMediaGrid.vue`, and `src/app.vue`; raised mobile font size on comment inputs/textarea (`CommentComposer.vue`, `CommentBlueskyBar.vue`) and admin search input to `16px` (`text-base`) to prevent iOS Safari focus auto-zoom.
 - **2026-12-15 (v3.2 — Unified Overscanned LQIP Image Placeholders)**: Unified pre-load image placeholder rendering across `NoteMediaGrid.vue`, `PhotoGrid.vue`, `photos/[rkey].vue`, `PhotoViewer.vue`, `PhotoFilmstrip.vue`, and `PhotoMetadataForm.vue` via `getPhotoPlaceholderStyle` using fixed-pixel negative-inset overscan (`inset: -32px` + `blur(20px) saturate(1.1)`, or compact `inset: -16px` + `blur(10px) saturate(1.1)`), eliminating raw unblurred mosaic blocks in note media and translucent edge-halo bleeding in photo grids/viewers, fading `PhotoGrid` placeholders out on load, and upgrading new server-side placeholders (`server/infra/pds/placeholder.ts`) to `32px` max-edge WebP (`quality: 55`).
 - **2026-12-15 (v3.1 — Mobile Safari & Complete View Transition Hardening)**: Replaced full-height `.vt-main`/`.vt-page-content` snapshots with viewport-bounded `root` snapshots + small pinned chrome (`vt-header`, `vt-section-nav` across both `SubNav` and all `/admin/photos*` routes), synchronized scroll restoration before snapshot capture (`src/app/router.options.ts`), fixed Safari `hasUAVisualTransition` swipe-back handling, cancelled-navigation cleanup, `toggleDark` large-viewport radius and concurrent scope exclusion, slug-aware photo Previous/Next direction and hero matching, `PhotoViewer` concrete aspect-ratio BlurHash frame and overlapping slide transitions, same-path query `filter` transitions, and shared-element View Transitions for `NoteMediaGrid` and global prose image lightboxes.
