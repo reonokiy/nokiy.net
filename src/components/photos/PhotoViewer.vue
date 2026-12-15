@@ -552,7 +552,7 @@ onUnmounted(() => {
                   <div
                     v-if="currentPhoto.placeholder"
                     aria-hidden="true"
-                    class="absolute inset-0 z-0 pointer-events-none transition-opacity duration-200"
+                    class="absolute z-0 pointer-events-none transition-opacity duration-200"
                     :class="imageLoaded ? 'opacity-0' : 'opacity-100'"
                     :style="viewerPlaceholderStyle"
                   />

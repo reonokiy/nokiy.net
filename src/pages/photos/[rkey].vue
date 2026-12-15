@@ -458,7 +458,7 @@ onUnmounted(() => {
               v-if="activePhoto.placeholder"
               :key="`placeholder:${activePhoto.rkey}`"
               aria-hidden="true"
-              class="absolute inset-0 z-0 pointer-events-none transition-opacity duration-300"
+              class="absolute z-0 pointer-events-none transition-opacity duration-300"
               :class="imageLoaded ? 'opacity-0' : 'opacity-100'"
               :style="placeholderStyle"
             />

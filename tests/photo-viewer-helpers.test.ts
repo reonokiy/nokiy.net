@@ -3,7 +3,7 @@ import type { PhotoItem } from '../shared/atproto'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import sharp from 'sharp'
-import { extractPhotoExif } from '../server/infra/pds/photo-processing'
+import { extractPhotoExif, generatePhotoPlaceholder } from '../server/infra/pds/photo-processing'
 import {
   buildPhotoExifEntries,
   extractBlobFormatFromUrl,
@@ -13,6 +13,7 @@ import {
   formatPhotoMegapixels,
   formatPhotoShutter,
   getPhotoAdaptiveSources,
+  getPhotoPlaceholderStyle,
   getPhotoThumbnailUrl,
   getPreferredPhotoUrl,
   withBlobImageParams,
@@ -278,4 +279,35 @@ test('exposure presets normalize units, step standard stops, and parse lens hint
   // 1/320 sits logarithmically between 1/500 (idx 4) and 1/250 (idx 5)
   const pos320 = findExposureDialPosition('shutter', '1/320')
   assert.ok(pos320 > 4.4 && pos320 < 4.9, `expected 1/320 between 4 and 5, got ${pos320}`)
+})
+
+test('getPhotoPlaceholderStyle applies overscanned blur and rejects unsafe URLs', () => {
+  const standard = getPhotoPlaceholderStyle({ placeholder: 'data:image/webp;base64,UklGRg==' })
+  assert.equal(standard.inset, '-32px')
+  assert.equal(standard.filter, 'blur(20px) saturate(1.1)')
+  assert.equal(standard.backgroundSize, 'cover')
+  assert.equal(standard.backgroundPosition, 'center')
+
+  const compact = getPhotoPlaceholderStyle({ placeholder: 'data:image/webp;base64,UklGRg==' }, { compact: true })
+  assert.equal(compact.inset, '-16px')
+  assert.equal(compact.filter, 'blur(10px) saturate(1.1)')
+
+  assert.deepEqual(getPhotoPlaceholderStyle({ placeholder: 'javascript:alert(1)' }), {})
+  assert.deepEqual(getPhotoPlaceholderStyle({ placeholder: undefined }), {})
+})
+
+test('generatePhotoPlaceholder produces a bounded 32px max-edge WebP data URI', async () => {
+  const tallImage = await sharp({
+    create: { width: 120, height: 240, channels: 3, background: { r: 80, g: 140, b: 200 } },
+  })
+    .jpeg({ quality: 90 })
+    .toBuffer()
+
+  const dataUri = await generatePhotoPlaceholder(tallImage)
+  assert.ok(dataUri.startsWith('data:image/webp;base64,'))
+  const decoded = Buffer.from(dataUri.slice('data:image/webp;base64,'.length), 'base64')
+  const meta = await sharp(decoded).metadata()
+  assert.equal(meta.format, 'webp')
+  assert.equal(meta.width, 16)
+  assert.equal(meta.height, 32)
 })

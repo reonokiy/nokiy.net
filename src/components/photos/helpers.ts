@@ -18,16 +18,26 @@ function isSafePlaceholderUrl(value: string): boolean {
     || trimmed.startsWith('http://')
 }
 
-export function getPhotoPlaceholderStyle(photo: Pick<PhotoItem, 'placeholder'>): CSSProperties {
+export interface PhotoPlaceholderStyleOptions {
+  /** Use smaller blur radius and overscan for compact thumbnails (e.g. filmstrip). */
+  compact?: boolean
+}
+
+export function getPhotoPlaceholderStyle(
+  photo: Pick<PhotoItem, 'placeholder'>,
+  options: PhotoPlaceholderStyleOptions = {},
+): CSSProperties {
   if (!photo.placeholder || !isSafePlaceholderUrl(photo.placeholder))
     return {}
   const escaped = photo.placeholder.replace(/"/g, '%22')
+  const overscan = options.compact ? '-16px' : '-32px'
+  const blurRadius = options.compact ? '10px' : '20px'
   return {
+    inset: overscan,
     backgroundImage: `url("${escaped}")`,
     backgroundSize: 'cover',
     backgroundPosition: 'center',
-    filter: 'blur(20px)',
-    transform: 'scale(1.1)',
+    filter: `blur(${blurRadius}) saturate(1.1)`,
   }
 }
 

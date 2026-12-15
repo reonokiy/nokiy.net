@@ -5,7 +5,7 @@ import IconPrev from '~icons/ri/arrow-left-s-line'
 import IconNext from '~icons/ri/arrow-right-s-line'
 import IconAttachment from '~icons/ri/attachment-2'
 import IconClose from '~icons/ri/close-line'
-import { withBlobImageParams } from '~/components/photos/helpers'
+import { getPhotoPlaceholderStyle, withBlobImageParams } from '~/components/photos/helpers'
 import { beginExclusiveTransition, canUseViewTransitions } from '~/logics/view-transition'
 
 const props = withDefaults(defineProps<{
@@ -316,13 +316,7 @@ function videoPosterUrl(url?: string): string | undefined {
 }
 
 function imagePlaceholderStyle(item: NoteMediaItem) {
-  if (!item.placeholder)
-    return undefined
-  return {
-    backgroundImage: `url("${item.placeholder.replace(/"/g, '%22')}")`,
-    backgroundSize: 'cover',
-    backgroundPosition: 'center',
-  }
+  return getPhotoPlaceholderStyle(item)
 }
 
 watch(lightboxIndex, (idx) => {
@@ -370,7 +364,7 @@ onMounted(() => {
       <div
         v-if="images[0]!.placeholder"
         aria-hidden="true"
-        class="absolute inset-0 z-0 pointer-events-none transition-opacity duration-200"
+        class="absolute z-0 pointer-events-none transition-opacity duration-200"
         :class="loadedCids[images[0]!.cid] ? 'opacity-0' : 'opacity-100'"
         :style="imagePlaceholderStyle(images[0]!)"
       />
@@ -408,7 +402,7 @@ onMounted(() => {
         <div
           v-if="img.placeholder"
           aria-hidden="true"
-          class="absolute inset-0 z-0 pointer-events-none transition-opacity duration-200"
+          class="absolute z-0 pointer-events-none transition-opacity duration-200"
           :class="loadedCids[img.cid] ? 'opacity-0' : 'opacity-100'"
           :style="imagePlaceholderStyle(img)"
         />
@@ -496,7 +490,7 @@ onMounted(() => {
                 <div
                   v-if="activeLightbox.placeholder"
                   aria-hidden="true"
-                  class="absolute inset-0 z-0 pointer-events-none transition-opacity duration-200"
+                  class="absolute z-0 pointer-events-none transition-opacity duration-200"
                   :class="lightboxLoaded ? 'opacity-0' : 'opacity-100'"
                   :style="imagePlaceholderStyle(activeLightbox)"
                 />

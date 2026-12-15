@@ -104,8 +104,8 @@ onUnmounted(() => {
         <div
           v-if="photo.placeholder"
           aria-hidden="true"
-          class="absolute inset-0 pointer-events-none"
-          :style="getPhotoPlaceholderStyle(photo)"
+          class="absolute pointer-events-none"
+          :style="getPhotoPlaceholderStyle(photo, { compact: true })"
         />
         <AdaptivePhoto
           v-if="photo.url || photo.originalUrl"

@@ -10,6 +10,11 @@ defineProps<{
 }>()
 
 const { isPhotoTarget, photoHeroStyle } = useViewTransitionTarget()
+const loadedRkeys = ref<Record<string, boolean>>({})
+
+function markLoaded(rkey: string) {
+  loadedRkeys.value[rkey] = true
+}
 </script>
 
 <template>
@@ -18,14 +23,15 @@ const { isPhotoTarget, photoHeroStyle } = useViewTransitionTarget()
       v-for="(photo, idx) in photos"
       :key="photo.rkey"
       :to="getPhotoPath(photo)"
-      class="group block mb-4 break-inside-avoid relative overflow-hidden rounded-sm no-underline! border-b-0! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500"
+      class="group block mb-4 break-inside-avoid relative isolate overflow-hidden rounded-sm bg-zinc-500/[0.06] no-underline! border-b-0! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500"
       :data-vt-hero="isPhotoTarget('photo', photo) ? 'vt-photo' : undefined"
       :style="[getPhotoAspectStyle(photo), photoHeroStyle('photo', photo, 'vt-photo')]"
     >
       <div
         v-if="photo.placeholder"
         aria-hidden="true"
-        class="absolute inset-0 pointer-events-none"
+        class="absolute z-0 pointer-events-none transition-opacity duration-200"
+        :class="loadedRkeys[photo.rkey] ? 'opacity-0' : 'opacity-100'"
         :style="getPhotoPlaceholderStyle(photo)"
       />
       <AdaptivePhoto
@@ -38,7 +44,9 @@ const { isPhotoTarget, photoHeroStyle } = useViewTransitionTarget()
         :data-photo-index="idx"
         :loading="idx < 4 || isPhotoTarget('photo', photo) ? 'eager' : 'lazy'"
         :decoding="idx < 4 || isPhotoTarget('photo', photo) ? 'sync' : 'async'"
-        img-class="block w-full h-full relative object-cover transition duration-300 group-hover:scale-102"
+        img-class="block w-full h-full relative z-1 object-cover transition duration-300 group-hover:scale-102"
+        @load="markLoaded(photo.rkey)"
+        @error="markLoaded(photo.rkey)"
       />
       <div
         v-if="photo.caption || formatPhotoDate(photo) || (photo.commentCount && photo.commentCount > 0)"
