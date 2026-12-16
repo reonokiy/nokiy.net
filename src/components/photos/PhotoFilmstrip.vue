@@ -97,7 +97,7 @@ onUnmounted(() => {
         type="button"
         :aria-label="photo.caption || `Photo ${idx + 1}`"
         :aria-current="idx === currentIndex ? 'true' : undefined"
-        class="first:ml-auto last:mr-auto shrink-0 rounded-sm overflow-hidden relative transition-opacity duration-200 cursor-pointer border-0 p-0"
+        class="filmstrip-thumb first:ml-auto last:mr-auto shrink-0 rounded-sm overflow-hidden relative transition-opacity duration-200 cursor-pointer border-0 p-0"
         :class="[
           tone === 'dark' ? 'w-10 h-10 sm:w-12 sm:h-12 bg-zinc-900' : 'w-10 h-10 sm:w-11 sm:h-11 bg-zinc-200/70 dark:bg-zinc-800/70',
           tone === 'dark'
@@ -130,6 +130,11 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.filmstrip-thumb {
+  content-visibility: auto;
+  contain-intrinsic-size: 44px 44px;
+}
+
 .filmstrip-scroll {
   overscroll-behavior-x: contain;
   scrollbar-width: none;

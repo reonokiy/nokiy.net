@@ -111,6 +111,7 @@ SSR_TEST_URL=http://127.0.0.1:3333 pnpm run test:browser
 
 ## 4. Changelog
 
+- **2026-12-16 (v3)**: Added unit tests in `tests/view-transition.test.ts` for `src/logics/lightbox-flip.ts` GPU FLIP geometry (matching aspect ratio + cover-cropped square-to-landscape `clip-path` + swipe-offset close) and `useNavTransitionActive`, and updated `tests/browser/ui-motion.spec.ts` to verify deferred Layer 2 photo upgrades mount cleanly right after GPU zoom settles with `CLS <= 0.01`.
 - **2026-12-16 (v2)**: Added `tests/art-dots-wgsl.test.ts` validating `@vgpu/wgsl` resolution/minification of `src/components/art-dots.wgsl` and `src/logics/overlay-state.ts` ref-counting, alongside production browser checks verifying zero WebGPU/console errors when `ArtDots.vue` initializes or gracefully skips without an adapter, settled blur placeholder unmounting, and smooth 120Hz-friendly lightbox gestures.
 - **2026-12-16**: Added HTTP cache/ETag/304 verification gates, Service Worker policy & `/admin` bypass checks (including `serviceWorkers: 'block'` default vs `'allow'` live SW test note), PWA manifest & dynamic `theme-color` checks, 4-tab idle prewarm / hydration-safe snapshot checks, and Slow 4G mobile progressive 3-layer photo upgrade assertions in `tests/browser/ui-motion.spec.ts`.
 - **2026-12-15**: Added mobile (`390×844`) scrolled-page View Transition checks, `NoteMediaGrid` / prose lightbox morph verification, same-path filter transitions, slugged photo Previous/Next direction checks, and rapid theme-toggle concurrency assertions.

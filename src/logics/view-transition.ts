@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'vue'
-import { readonly, ref } from 'vue'
+import { readonly, ref, shallowRef } from 'vue'
 import { normalizeSlug } from '#shared/atproto'
 
 export type ViewTransitionDirection = 'forward' | 'back' | 'tab-left' | 'tab-right' | 'filter'
@@ -34,6 +34,7 @@ const ADMIN_SECTION_ORDER: Record<string, number> = {
 }
 
 const activeTransitionKey = ref<string | null>(null)
+const navTransitionActive = shallowRef(false)
 const activeNoteThreadRkeys = new Set<string>()
 
 let skipNextTransition = false
@@ -43,6 +44,15 @@ let hintedDirection: ViewTransitionDirection | null = null
 let activeScope: { scope: ViewTransitionScope, cancel?: () => void } | null = null
 let pendingTransitionScrollActive = false
 let pendingTransitionScrollTarget: PendingScrollTarget | null = null
+
+export function setNavTransitionActive(active: boolean) {
+  if (navTransitionActive.value !== active)
+    navTransitionActive.value = active
+}
+
+export function useNavTransitionActive() {
+  return readonly(navTransitionActive)
+}
 
 export function canUseViewTransitions(): boolean {
   if (!import.meta.client || typeof document.startViewTransition !== 'function')

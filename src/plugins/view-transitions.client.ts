@@ -1,4 +1,5 @@
 import type { NoteDetail, PhotoItem } from '#shared/atproto'
+import type { RectLike } from '~/logics/lightbox-flip'
 import type { PersistentNavKind, ViewTransitionDirection } from '~/logics/view-transition'
 import { findCachedNoteDetail, prefetchCoreTabData, shouldSkipPrefetch } from '~/logics/cache'
 import {
@@ -12,6 +13,7 @@ import {
   extractDetailTransitionKey,
   isPairInActiveNoteThread,
   resolveNavigationTransition,
+  setNavTransitionActive,
   setPendingTransitionScrollActive,
   useViewTransitionTarget,
 } from '~/logics/view-transition'
@@ -22,13 +24,36 @@ interface PendingNavState {
   queryChanged: boolean
   dir: ViewTransitionDirection
   targetKey: string | null
+  oldHeroRect: RectLike | null
+  oldHeroDecoded: boolean
   pinHeader: boolean
   persistentNav: PersistentNavKind
 }
 
-function isElementInViewport(el: Element): boolean {
+function getViewportRect(el: Element): RectLike | null {
   const rect = el.getBoundingClientRect()
-  return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight
+  if (rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight) {
+    return {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+    }
+  }
+  return null
+}
+
+function hasDecodedImage(el: HTMLElement): boolean {
+  const imgs = el.tagName === 'IMG' ? [el as HTMLImageElement] : Array.from(el.querySelectorAll('img'))
+  return imgs.some(img => img.complete && img.naturalWidth > 0)
+}
+
+function canUseGpuPhotoTransform(oldRect: RectLike | null, newRect: RectLike | null): boolean {
+  if (!oldRect || !newRect || oldRect.width <= 0 || oldRect.height <= 0 || newRect.width <= 0 || newRect.height <= 0)
+    return false
+  const oldRatio = oldRect.width / oldRect.height
+  const newRatio = newRect.width / newRect.height
+  return Math.abs(oldRatio - newRatio) / Math.max(oldRatio, newRatio) < 0.04
 }
 
 function findHeroElement(): HTMLElement | null {
@@ -73,6 +98,10 @@ export default defineNuxtPlugin((nuxtApp) => {
   let pendingNav: PendingNavState | null = null
   let activeTransition: ViewTransition | null = null
   let activeTargetKey: string | null = null
+  let activeOldHeroRect: RectLike | null = null
+  let activeOldHeroDecoded = false
+  let activeNewHeroRect: RectLike | null = null
+  let activePhotoAnim: Animation | null = null
   let finishTransition: (() => void) | null = null
   let abortTransition: ((reason?: unknown) => void) | null = null
   let pendingQueryFinish: (() => void) | null = null
@@ -84,9 +113,19 @@ export default defineNuxtPlugin((nuxtApp) => {
     delete root.dataset.vtDir
     delete root.dataset.vtPinHeader
     delete root.dataset.vtPinNav
+    delete root.dataset.vtPhotoGpu
+    setNavTransitionActive(false)
     setTransitionTarget(null)
     activeTargetKey = null
     activeNavDir = null
+    activeOldHeroRect = null
+    activeOldHeroDecoded = false
+    activeNewHeroRect = null
+    try {
+      activePhotoAnim?.cancel()
+    }
+    catch {}
+    activePhotoAnim = null
   }
 
   function resetLifecycle() {
@@ -277,11 +316,15 @@ export default defineNuxtPlugin((nuxtApp) => {
     if (persistentNav)
       root.dataset.vtPinNav = persistentNav
 
+    let oldHeroRect: RectLike | null = null
+    let oldHeroDecoded = false
     setTransitionTarget(targetKey)
     if (targetKey) {
       await nextTick()
       const oldHero = findHeroElement()
-      if (oldHero && !isElementInViewport(oldHero)) {
+      oldHeroRect = oldHero ? getViewportRect(oldHero) : null
+      oldHeroDecoded = Boolean(oldHero && hasDecodedImage(oldHero))
+      if (oldHero && !oldHeroRect) {
         targetKey = null
         setTransitionTarget(null)
         await nextTick()
@@ -298,6 +341,8 @@ export default defineNuxtPlugin((nuxtApp) => {
       queryChanged,
       dir: resolved.dir,
       targetKey,
+      oldHeroRect,
+      oldHeroDecoded,
       pinHeader,
       persistentNav,
     }
@@ -349,6 +394,10 @@ export default defineNuxtPlugin((nuxtApp) => {
     activeNavId = nav.id
     activeNavDir = nav.dir
     activeTargetKey = nav.targetKey
+    activeOldHeroRect = nav.oldHeroRect
+    activeOldHeroDecoded = nav.oldHeroDecoded
+    activeNewHeroRect = null
+    setNavTransitionActive(true)
 
     if (nav.queryChanged) {
       const done = finishTransition
@@ -358,7 +407,31 @@ export default defineNuxtPlugin((nuxtApp) => {
       }
     }
 
-    transition.ready.catch(() => {})
+    transition.ready.then(() => {
+      if (activeNavId !== nav.id)
+        return
+      const oldRect = activeOldHeroRect
+      const newRect = activeNewHeroRect
+      const gpuMode = document.documentElement.dataset.vtPhotoGpu
+      if ((gpuMode === 'new' || gpuMode === 'old') && oldRect && newRect) {
+        const sx = oldRect.width / newRect.width
+        const sy = oldRect.height / newRect.height
+        try {
+          activePhotoAnim = document.documentElement.animate(
+            [
+              { transform: `translate3d(${oldRect.left.toFixed(2)}px, ${oldRect.top.toFixed(2)}px, 0) scale(${sx.toFixed(5)}, ${sy.toFixed(5)})` },
+              { transform: `translate3d(${newRect.left.toFixed(2)}px, ${newRect.top.toFixed(2)}px, 0) scale(1, 1)` },
+            ],
+            {
+              duration: 280,
+              easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
+              pseudoElement: '::view-transition-group(vt-photo)',
+            },
+          )
+        }
+        catch {}
+      }
+    }).catch(() => {})
     transition.finished.catch(() => {}).finally(() => {
       if (activeNavId === nav.id && navId === nav.id)
         cleanup()
@@ -400,14 +473,29 @@ export default defineNuxtPlugin((nuxtApp) => {
 
       if (activeTargetKey) {
         const newHero = findHeroElement()
-        if (newHero && !isElementInViewport(newHero)) {
+        const newRect = newHero ? getViewportRect(newHero) : null
+        if (newHero && !newRect) {
           setTransitionTarget(null)
           activeTargetKey = null
           await nextTick()
         }
-        else if (newHero && activeNavDir === 'back') {
-          // On back navigation, cached gallery thumbnails decode within ~1 frame; avoid blocking forward transitions.
-          await waitForHeroElementImage(newHero, 24)
+        else if (newHero && newRect) {
+          if (canUseGpuPhotoTransform(activeOldHeroRect, newRect)) {
+            if (hasDecodedImage(newHero)) {
+              activeNewHeroRect = newRect
+              document.documentElement.dataset.vtPhotoGpu = 'new'
+            }
+            else if (activeOldHeroDecoded) {
+              activeNewHeroRect = newRect
+              document.documentElement.dataset.vtPhotoGpu = 'old'
+            }
+            else if (activeNavDir === 'back') {
+              await waitForHeroElementImage(newHero, 24)
+            }
+          }
+          else if (activeNavDir === 'back') {
+            await waitForHeroElementImage(newHero, 24)
+          }
         }
       }
 

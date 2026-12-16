@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { CSSProperties } from 'vue'
 import type { SiteRuntimeConfig } from '#shared/atproto'
+import type { RectLike, RunningFlipAnimation } from '~/logics/lightbox-flip'
 import { getPayloadCachedData } from '~/logics/cache'
+import { isValidRectInViewport, prefersReducedMotion, runLightboxCloseFlip, runLightboxOpenFlip } from '~/logics/lightbox-flip'
 import { acquireDarkOverlay } from '~/logics/overlay-state'
-import { beginExclusiveTransition, canUseViewTransitions } from '~/logics/view-transition'
+import { beginExclusiveTransition } from '~/logics/view-transition'
 
 const AsyncArtDots = defineAsyncComponent(() => import('~/components/ArtDots.vue'))
 const artDotsReady = shallowRef(false)
@@ -27,12 +29,13 @@ await useFetch<SiteRuntimeConfig>('/api/config', {
 const imageModel = ref<HTMLImageElement>()
 const imageAlt = ref<string>()
 const imageVtState = ref<'idle' | 'opening' | 'closing'>('idle')
-const imageMorph = ref(false)
 const imageBackdropRef = ref<HTMLDivElement>()
 const imageStageRef = ref<HTMLDivElement>()
+const imageFrameRef = ref<HTMLDivElement>()
+const imageCaptionRef = ref<HTMLDivElement>()
 
 let imageVtSeq = 0
-let activeImageTransition: ViewTransition | null = null
+let activeImageFlip: RunningFlipAnimation | null = null
 let activeSourceImg: HTMLImageElement | null = null
 let releaseImageScope: (() => void) | null = null
 let releaseImageOverlay: (() => void) | null = null
@@ -62,18 +65,6 @@ const imageFrameStyle = computed<CSSProperties | undefined>(() => {
     width: `min(100cqw, calc(100cqh * ${ratio.toFixed(6)}))`,
   }
 })
-
-const imageFrameVtStyle = computed<CSSProperties | undefined>(() =>
-  imageModel.value && isImageTransitioning.value && imageMorph.value
-    ? { viewTransitionName: 'vt-viewer-photo' }
-    : undefined,
-)
-
-const imageControlsVtStyle = computed<CSSProperties | undefined>(() =>
-  imageModel.value && isImageTransitioning.value
-    ? { viewTransitionName: 'vt-viewer-controls' }
-    : undefined,
-)
 
 function applyImageDragVisual(y: number, animate: boolean) {
   const stage = imageStageRef.value
@@ -164,27 +155,26 @@ function onImageTouchEnd(event: TouchEvent) {
   }
 }
 
-function isImgInViewport(el?: HTMLImageElement | null): boolean {
+function getImgRectIfVisible(el?: HTMLImageElement | null): RectLike | null {
   if (!el || !el.isConnected)
-    return false
+    return null
   const rect = el.getBoundingClientRect()
-  return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight
+  return isValidRectInViewport(rect) ? rect : null
 }
 
-function clearSourceImgTransitionName() {
-  if (activeSourceImg) {
-    activeSourceImg.style.viewTransitionName = ''
-    activeSourceImg = null
-  }
+function setHiddenSourceImg(el: HTMLImageElement | null) {
+  if (activeSourceImg && activeSourceImg !== el)
+    activeSourceImg.style.visibility = ''
+  activeSourceImg = el
+  if (activeSourceImg)
+    activeSourceImg.style.visibility = 'hidden'
 }
 
 function cleanupImageTransition(seq?: number) {
   if (seq !== undefined && seq !== imageVtSeq)
     return
-  activeImageTransition = null
+  activeImageFlip = null
   imageVtState.value = 'idle'
-  imageMorph.value = false
-  clearSourceImgTransitionName()
   const release = releaseImageScope
   releaseImageScope = null
   release?.()
@@ -197,15 +187,9 @@ function cleanupImageTransition(seq?: number) {
 
 async function interruptImageTransition() {
   imageVtSeq += 1
-  const current = activeImageTransition
-  activeImageTransition = null
-  if (current) {
-    try {
-      current.skipTransition()
-    }
-    catch {}
-    await current.finished.catch(() => {})
-  }
+  const current = activeImageFlip
+  activeImageFlip = null
+  current?.cancel()
   cleanupImageTransition()
 }
 
@@ -228,42 +212,40 @@ async function openImageModel(img: HTMLImageElement) {
   if (imageModel.value)
     return
 
-  if (!canUseViewTransitions()) {
+  if (!import.meta.client || prefersReducedMotion()) {
     setImageModel(img)
     return
   }
 
   const seq = ++imageVtSeq
-  const canMorph = isImgInViewport(img)
+  const sourceRect = getImgRectIfVisible(img)
   releaseImageScope = beginExclusiveTransition('viewer', () => {
     void interruptImageTransition()
   })
-  imageMorph.value = canMorph
   imageVtState.value = 'opening'
-  if (canMorph) {
-    img.style.viewTransitionName = 'vt-viewer-photo'
-    activeSourceImg = img
-  }
+  if (sourceRect)
+    setHiddenSourceImg(img)
   const root = document.documentElement
   root.classList.add('vt-viewer')
   root.dataset.vtViewer = 'open'
+
+  setImageModel(img)
   await nextTick()
   if (seq !== imageVtSeq)
     return
 
   try {
-    const transition = document.startViewTransition(async () => {
-      clearSourceImgTransitionName()
-      setImageModel(img)
-      await nextTick()
-    })
-    activeImageTransition = transition
-    transition.ready.catch(() => {})
-    await transition.finished
-  }
-  catch {
-    if (seq === imageVtSeq)
-      setImageModel(img)
+    const frameEl = imageFrameRef.value
+    if (frameEl) {
+      const anim = runLightboxOpenFlip({
+        frameEl,
+        backdropEl: imageBackdropRef.value,
+        controlsEl: imageCaptionRef.value,
+        sourceRect,
+      })
+      activeImageFlip = anim
+      await anim.finished
+    }
   }
   finally {
     cleanupImageTransition(seq)
@@ -279,50 +261,54 @@ async function closeImageModel() {
   if (!targetImg)
     return
 
-  if (!canUseViewTransitions()) {
+  if (!import.meta.client || prefersReducedMotion()) {
+    setHiddenSourceImg(null)
     imageModel.value = undefined
-    resetImageTouchState()
+    resetImageTouchState(false)
     imageSuppressNextClick = false
     return
   }
 
   const seq = ++imageVtSeq
-  const canMorph = isImgInViewport(targetImg)
+  const sourceRect = getImgRectIfVisible(targetImg)
+  setHiddenSourceImg(sourceRect ? targetImg : null)
   releaseImageScope = beginExclusiveTransition('viewer', () => {
     void interruptImageTransition()
   })
-  imageMorph.value = canMorph
   imageVtState.value = 'closing'
   const root = document.documentElement
   root.classList.add('vt-viewer')
   root.dataset.vtViewer = 'close'
-  await nextTick()
-  if (seq !== imageVtSeq)
-    return
+
+  const startOffset = { x: 0, y: imageDragY }
+  const startBackdropOpacity = imageDragY !== 0
+    ? Math.max(0.5, 1 - Math.abs(imageDragY) / 420)
+    : 1
+  if (imageDragY !== 0)
+    resetImageTouchState(false)
 
   try {
-    const transition = document.startViewTransition(async () => {
-      imageModel.value = undefined
-      resetImageTouchState()
-      if (canMorph) {
-        targetImg.style.viewTransitionName = 'vt-viewer-photo'
-        activeSourceImg = targetImg
-      }
-      await nextTick()
-    })
-    activeImageTransition = transition
-    transition.ready.catch(() => {})
-    await transition.finished
-  }
-  catch {
-    if (seq === imageVtSeq) {
-      imageModel.value = undefined
-      resetImageTouchState()
+    const frameEl = imageFrameRef.value
+    if (frameEl) {
+      const anim = runLightboxCloseFlip({
+        frameEl,
+        backdropEl: imageBackdropRef.value,
+        controlsEl: imageCaptionRef.value,
+        sourceRect,
+        startOffset,
+        startBackdropOpacity,
+      })
+      activeImageFlip = anim
+      await anim.finished
     }
   }
   finally {
+    setHiddenSourceImg(null)
+    if (seq === imageVtSeq) {
+      imageModel.value = undefined
+      resetImageTouchState(false)
+    }
     cleanupImageTransition(seq)
-    resetImageTouchState()
     imageSuppressNextClick = false
   }
 }
@@ -415,12 +401,18 @@ watch(imageModel, (model) => {
 
 watch(() => route.fullPath, () => {
   if (imageModel.value) {
+    activeImageFlip?.cancel()
+    activeImageFlip = null
+    setHiddenSourceImg(null)
     imageModel.value = undefined
     cleanupImageTransition()
   }
 })
 
 onUnmounted(() => {
+  activeImageFlip?.cancel()
+  activeImageFlip = null
+  setHiddenSourceImg(null)
   releaseImageOverlay?.()
   releaseImageOverlay = null
   resetImageTouchState(false)
@@ -462,9 +454,10 @@ onUnmounted(() => {
         class="app-lightbox-stage relative z-1 w-full h-full flex items-center justify-center pointer-events-none"
       >
         <div
+          ref="imageFrameRef"
           class="relative overflow-hidden rounded-sm flex items-center justify-center"
           :class="imageFrameStyle ? '' : 'max-w-full max-h-full'"
-          :style="[imageFrameStyle, imageFrameVtStyle]"
+          :style="imageFrameStyle"
         >
           <img
             :src="imageModel.currentSrc || imageModel.src"
@@ -476,8 +469,8 @@ onUnmounted(() => {
       </div>
       <div
         v-if="imageAlt"
+        ref="imageCaptionRef"
         class="text-white bg-black/70 fixed right-5 bottom-[max(1.25rem,env(safe-area-inset-bottom))] px-2 py-1 flex justify-center items-center text-xs rounded-sm pointer-events-none"
-        :style="imageControlsVtStyle"
       >
         {{ imageAlt }}
       </div>

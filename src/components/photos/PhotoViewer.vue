@@ -2,10 +2,12 @@
 import type { CSSProperties } from 'vue'
 import type { AdaptiveImageFormat, PhotoItem } from '#shared/atproto'
 import type { LossyAdaptiveImageFormat } from './helpers'
+import type { RectLike, RunningFlipAnimation } from '~/logics/lightbox-flip'
 import IconArrowLeft from '~icons/ri/arrow-left-s-line'
 import IconArrowRight from '~icons/ri/arrow-right-s-line'
 import IconClose from '~icons/ri/close-line'
 import { useImageFormatSupport } from '~/logics/image-support'
+import { runLightboxCloseFlip, runLightboxOpenFlip } from '~/logics/lightbox-flip'
 import { acquireDarkOverlay } from '~/logics/overlay-state'
 import {
   extractBlobFormatFromUrl,
@@ -23,7 +25,6 @@ const props = defineProps<{
   photos: PhotoItem[]
   currentIndex: number
   transitioning?: boolean
-  morphPhoto?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -39,6 +40,9 @@ const DOUBLE_CLICK_SCALE = 2.5
 const stageRef = ref<HTMLDivElement>()
 const backdropRef = ref<HTMLDivElement>()
 const stageTransformRef = ref<HTMLDivElement>()
+const frameRef = ref<HTMLDivElement>()
+const controlsRef = ref<HTMLDivElement>()
+const filmstripWrapRef = ref<HTMLDivElement>()
 const viewerPreviewRef = ref<{ imgRef?: HTMLImageElement }>()
 const viewerPhotoRef = ref<{ imgRef?: HTMLImageElement }>()
 const viewerPreviewEl = computed(() => viewerPreviewRef.value?.imgRef)
@@ -52,12 +56,15 @@ const failedFullRkeys = ref<Record<string, boolean>>({})
 const loadedPreviewRkeys = ref<Record<string, boolean>>({})
 const failedPreviewRkeys = ref<Record<string, boolean>>({})
 const settledPlaceholderRkeys = ref<Record<string, boolean>>({})
+const upgradeReady = shallowRef(false)
 const scale = ref(1)
 const tx = ref(0)
 const ty = ref(0)
 const isInteracting = ref(false)
 const showZoomLevel = ref(false)
 const slideDir = ref<'next' | 'prev'>('next')
+
+let activeFlipAnimation: RunningFlipAnimation | null = null
 
 const currentPhoto = computed(() => props.photos[props.currentIndex])
 const dialogTransitionName = computed(() => (props.transitioning ? '' : 'fade'))
@@ -86,15 +93,7 @@ const currentFullLoaded = computed(() => Boolean(currentPhoto.value && loadedFul
 const currentFullFailed = computed(() => Boolean(currentPhoto.value && failedFullRkeys.value[currentPhoto.value.rkey]))
 const currentPreviewLoaded = computed(() => Boolean(currentPhoto.value && loadedPreviewRkeys.value[currentPhoto.value.rkey]))
 const currentPreviewFailed = computed(() => Boolean(currentPhoto.value && failedPreviewRkeys.value[currentPhoto.value.rkey]))
-const viewerImgStyle = computed<CSSProperties | undefined>(() =>
-  props.open && props.transitioning && props.morphPhoto ? { viewTransitionName: 'vt-viewer-photo' } : undefined,
-)
-const viewerControlsStyle = computed<CSSProperties | undefined>(() =>
-  props.open && props.transitioning ? { viewTransitionName: 'vt-viewer-controls' } : undefined,
-)
-const viewerFilmstripStyle = computed<CSSProperties | undefined>(() =>
-  props.open && props.transitioning ? { viewTransitionName: 'vt-viewer-filmstrip' } : undefined,
-)
+const shouldRenderFullLayer = computed(() => upgradeReady.value || !hasViewerPreviewLayer.value)
 
 let zoomBadgeTimer: ReturnType<typeof setTimeout> | null = null
 let previousBodyOverflow = ''
@@ -635,7 +634,7 @@ async function waitForImageReady(timeoutMs = 120): Promise<void> {
 }
 
 function preloadAdjacentPhotos() {
-  if (!import.meta.client || !props.open || shouldSkipPhotoPreload())
+  if (!import.meta.client || !props.open || !upgradeReady.value || shouldSkipPhotoPreload())
     return
   const format = preferredFormat.value
     ?? extractBlobFormatFromUrl(viewerImgEl.value?.currentSrc)
@@ -656,16 +655,90 @@ function preloadAdjacentPhotos() {
   }
 }
 
+function cancelFlipAnimation() {
+  activeFlipAnimation?.cancel()
+  activeFlipAnimation = null
+}
+
+async function playOpenFlip(sourceRect?: RectLike | null): Promise<void> {
+  if (!import.meta.client)
+    return
+  cancelFlipAnimation()
+  upgradeReady.value = false
+  await nextTick()
+  const frameEl = frameRef.value
+  if (!frameEl) {
+    upgradeReady.value = true
+    lockBodyScroll()
+    preloadAdjacentPhotos()
+    return
+  }
+  const anim = runLightboxOpenFlip({
+    frameEl,
+    backdropEl: backdropRef.value,
+    controlsEl: controlsRef.value,
+    sourceRect,
+  })
+  activeFlipAnimation = anim
+  await anim.finished
+  if (activeFlipAnimation === anim)
+    activeFlipAnimation = null
+  if (props.open) {
+    upgradeReady.value = true
+    lockBodyScroll()
+    preloadAdjacentPhotos()
+  }
+}
+
+async function playCloseFlip(sourceRect?: RectLike | null): Promise<void> {
+  if (!import.meta.client)
+    return
+  cancelFlipAnimation()
+  cancelGestureRaf()
+  const frameEl = frameRef.value
+  if (!frameEl)
+    return
+  const startOffset = isZoomed.value ? { x: 0, y: 0 } : { x: liveTx, y: liveTy }
+  const startBackdropOpacity = !isZoomed.value && liveTy !== 0
+    ? Math.max(0.45, 1 - Math.abs(liveTy) / 420)
+    : 1
+  if (!isZoomed.value && (liveTx !== 0 || liveTy !== 0)) {
+    liveTx = 0
+    liveTy = 0
+    tx.value = 0
+    ty.value = 0
+    applyGestureVisual(0, 0, 1, false)
+  }
+  const anim = runLightboxCloseFlip({
+    frameEl,
+    backdropEl: backdropRef.value,
+    controlsEl: controlsRef.value,
+    filmstripEl: filmstripWrapRef.value,
+    sourceRect: isZoomed.value ? null : sourceRect,
+    startOffset,
+    startBackdropOpacity,
+  })
+  activeFlipAnimation = anim
+  await anim.finished
+  if (activeFlipAnimation === anim)
+    activeFlipAnimation = null
+}
+
 watch(() => props.open, (isOpen) => {
   if (!import.meta.client)
     return
   if (isOpen) {
     if (!releaseDarkOverlay)
       releaseDarkOverlay = acquireDarkOverlay()
-    lockBodyScroll()
-    preloadAdjacentPhotos()
+    if (!props.transitioning) {
+      upgradeReady.value = true
+      lockBodyScroll()
+      preloadAdjacentPhotos()
+    }
   }
   else {
+    cancelFlipAnimation()
+    upgradeReady.value = false
     releaseDarkOverlay?.()
     releaseDarkOverlay = null
     clearZoomTimer()
@@ -696,13 +769,16 @@ watch(() => props.currentIndex, (nextIndex, prevIndex) => {
 })
 
 watch([preferredFormat, supportsAvif, supportsWebp, preferredLossyFormat], () => {
-  if (props.open)
+  if (props.open && upgradeReady.value)
     preloadAdjacentPhotos()
 })
 
 defineExpose({
   isZoomed,
   waitForImageReady,
+  playOpenFlip,
+  playCloseFlip,
+  cancelFlipAnimation,
 })
 
 onMounted(() => {
@@ -743,6 +819,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  cancelFlipAnimation()
   releaseDarkOverlay?.()
   releaseDarkOverlay = null
   cancelGestureRaf()
@@ -794,10 +871,11 @@ onUnmounted(() => {
                 @before-enter="syncViewerImagesLoaded"
               >
                 <div
+                  ref="frameRef"
                   :key="currentPhoto.rkey"
                   class="viewer-photo-frame relative isolate overflow-hidden flex items-center justify-center pointer-events-auto"
                   :class="viewerFrameStyle ? '' : 'max-w-full max-h-full'"
-                  :style="[viewerFrameStyle, viewerImgStyle]"
+                  :style="viewerFrameStyle"
                 >
                   <div
                     v-if="currentPhoto.placeholder && !settledPlaceholderRkeys[currentPhoto.rkey]"
@@ -817,7 +895,7 @@ onUnmounted(() => {
                     :width="currentPhoto.width"
                     :height="currentPhoto.height"
                     loading="eager"
-                    decoding="sync"
+                    decoding="async"
                     :draggable="false"
                     data-photo-layer="preview"
                     :img-class="[
@@ -830,6 +908,7 @@ onUnmounted(() => {
                     @error="handlePreviewError(currentPhoto.rkey)"
                   />
                   <AdaptivePhoto
+                    v-if="shouldRenderFullLayer"
                     ref="viewerPhotoRef"
                     :src="viewerFullSrc"
                     :blob-width="2400"
@@ -860,8 +939,8 @@ onUnmounted(() => {
           </div>
 
           <div
+            ref="controlsRef"
             class="fixed inset-0 z-30 pointer-events-none"
-            :style="viewerControlsStyle"
           >
             <button
               type="button"
@@ -916,17 +995,22 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <PhotoFilmstrip
-            v-if="showFilmstrip"
-            :photos="photos"
-            :current-index="currentIndex"
-            tone="dark"
-            class="fixed bottom-0 inset-x-0 z-30"
-            :style="viewerFilmstripStyle"
-            @select="emit('indexChange', $event)"
-            @pointerdown.stop
-            @click.stop
-          />
+          <Transition name="viewer-filmstrip-in">
+            <div
+              v-if="showFilmstrip && upgradeReady"
+              ref="filmstripWrapRef"
+              class="fixed bottom-0 inset-x-0 z-30"
+              @pointerdown.stop
+              @click.stop
+            >
+              <PhotoFilmstrip
+                :photos="photos"
+                :current-index="currentIndex"
+                tone="dark"
+                @select="emit('indexChange', $event)"
+              />
+            </div>
+          </Transition>
         </div>
       </Transition>
     </Teleport>
@@ -976,7 +1060,19 @@ onUnmounted(() => {
   transform: translate3d(-16px, 0, 0);
 }
 
+.viewer-filmstrip-in-enter-active {
+  transition:
+    opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.viewer-filmstrip-in-enter-from {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .viewer-filmstrip-in-enter-active,
   .viewer-slide-next-leave-active,
   .viewer-slide-prev-leave-active,
   .viewer-slide-next-enter-active,

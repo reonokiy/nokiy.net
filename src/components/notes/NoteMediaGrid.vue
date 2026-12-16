@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance, CSSProperties } from 'vue'
 import type { NoteMediaItem } from '#shared/atproto'
+import type { RectLike, RunningFlipAnimation } from '~/logics/lightbox-flip'
 import IconPrev from '~icons/ri/arrow-left-s-line'
 import IconNext from '~icons/ri/arrow-right-s-line'
 import IconAttachment from '~icons/ri/attachment-2'
 import IconClose from '~icons/ri/close-line'
 import { getPhotoPlaceholderStyle, withBlobImageParams } from '~/components/photos/helpers'
+import { isValidRectInViewport, prefersReducedMotion, runLightboxCloseFlip, runLightboxOpenFlip } from '~/logics/lightbox-flip'
 import { acquireDarkOverlay } from '~/logics/overlay-state'
-import { beginExclusiveTransition, canUseViewTransitions } from '~/logics/view-transition'
+import { beginExclusiveTransition } from '~/logics/view-transition'
 
 const props = withDefaults(defineProps<{
   media: NoteMediaItem[]
@@ -25,19 +27,22 @@ const files = computed(() => props.media.filter(item => item.kind === 'file'))
 
 const lightboxIndex = ref<number | null>(null)
 const lightboxLoaded = ref(false)
+const lightboxUpgradeReady = shallowRef(false)
 const lightboxSlideDir = ref<'next' | 'prev'>('next')
 const lightboxVtState = ref<'idle' | 'opening' | 'closing'>('idle')
-const lightboxMorphIdx = ref<number | null>(null)
 const loadedCids = ref<Record<string, boolean>>({})
 const settledCids = ref<Record<string, boolean>>({})
 const lightboxBackdropRef = ref<HTMLDivElement>()
 const lightboxStageRef = ref<HTMLDivElement>()
+const lightboxFrameRef = ref<HTMLDivElement>()
+const lightboxControlsRef = ref<HTMLDivElement>()
 const lightboxPhotoRef = ref<{ imgRef?: HTMLImageElement }>()
 const thumbEls = new Map<number, HTMLElement>()
 const cidSettleTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
 let lightboxVtSeq = 0
-let activeLightboxTransition: ViewTransition | null = null
+let activeLightboxFlip: RunningFlipAnimation | null = null
+let hiddenThumbEl: HTMLElement | null = null
 let releaseLightboxScope: (() => void) | null = null
 let releaseLightboxOverlay: (() => void) | null = null
 let previousBodyOverflow = ''
@@ -59,11 +64,20 @@ function setThumbRef(idx: number, el: Element | ComponentPublicInstance | null) 
     thumbEls.delete(idx)
 }
 
-function isElementInViewport(el?: HTMLElement | null): boolean {
-  if (!el)
-    return false
+function getThumbRectIfVisible(idx: number): RectLike | null {
+  const el = thumbEls.get(idx)
+  if (!el || !el.isConnected)
+    return null
   const rect = el.getBoundingClientRect()
-  return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight
+  return isValidRectInViewport(rect) ? rect : null
+}
+
+function setHiddenThumb(el: HTMLElement | null) {
+  if (hiddenThumbEl && hiddenThumbEl !== el)
+    hiddenThumbEl.style.visibility = ''
+  hiddenThumbEl = el
+  if (hiddenThumbEl)
+    hiddenThumbEl.style.visibility = 'hidden'
 }
 
 function markLoaded(cid: string) {
@@ -124,6 +138,9 @@ const lightboxDialogTransitionName = computed(() => (isLightboxTransitioning.val
 const lightboxPhotoTransitionName = computed(() =>
   isLightboxTransitioning.value ? '' : (lightboxSlideDir.value === 'prev' ? 'note-lightbox-prev' : 'note-lightbox-next'),
 )
+const shouldRenderLightboxFull = computed(() =>
+  lightboxUpgradeReady.value || !lightboxPreviewSrc.value,
+)
 
 const lightboxFrameStyle = computed<CSSProperties | undefined>(() => {
   const item = activeLightbox.value
@@ -136,65 +153,16 @@ const lightboxFrameStyle = computed<CSSProperties | undefined>(() => {
   }
 })
 
-const lightboxFrameVtStyle = computed<CSSProperties | undefined>(() =>
-  activeLightbox.value && isLightboxTransitioning.value && lightboxMorphIdx.value !== null
-    ? { viewTransitionName: 'vt-viewer-photo' }
-    : undefined,
-)
-
-const lightboxControlsVtStyle = computed<CSSProperties | undefined>(() =>
-  activeLightbox.value && isLightboxTransitioning.value
-    ? { viewTransitionName: 'vt-viewer-controls' }
-    : undefined,
-)
-
-function getThumbVtStyle(idx: number): CSSProperties | undefined {
-  if (isLightboxTransitioning.value && lightboxIndex.value === null && lightboxMorphIdx.value === idx)
-    return { viewTransitionName: 'vt-viewer-photo' }
-  return undefined
-}
-
 function syncLightboxLoaded() {
   const img = lightboxPhotoRef.value?.imgRef
   lightboxLoaded.value = Boolean(img?.complete && img.naturalWidth > 0)
 }
 
-function waitForLightboxImageReady(timeoutMs = 120): Promise<void> {
-  if (!import.meta.client)
-    return Promise.resolve()
-  const img = lightboxPhotoRef.value?.imgRef
-  if (!img)
-    return Promise.resolve()
-  if (img.complete && img.naturalWidth > 0) {
-    syncLightboxLoaded()
-    return Promise.resolve()
-  }
-  return new Promise((resolve) => {
-    let settled = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const finish = () => {
-      if (settled)
-        return
-      settled = true
-      if (timer)
-        clearTimeout(timer)
-      img.removeEventListener('load', finish)
-      img.removeEventListener('error', finish)
-      syncLightboxLoaded()
-      resolve()
-    }
-    timer = setTimeout(finish, timeoutMs)
-    img.addEventListener('load', finish, { once: true })
-    img.addEventListener('error', finish, { once: true })
-  })
-}
-
 function cleanupLightboxTransition(seq?: number) {
   if (seq !== undefined && seq !== lightboxVtSeq)
     return
-  activeLightboxTransition = null
+  activeLightboxFlip = null
   lightboxVtState.value = 'idle'
-  lightboxMorphIdx.value = null
   const release = releaseLightboxScope
   releaseLightboxScope = null
   release?.()
@@ -207,15 +175,9 @@ function cleanupLightboxTransition(seq?: number) {
 
 async function interruptLightboxTransition() {
   lightboxVtSeq += 1
-  const current = activeLightboxTransition
-  activeLightboxTransition = null
-  if (current) {
-    try {
-      current.skipTransition()
-    }
-    catch {}
-    await current.finished.catch(() => {})
-  }
+  const current = activeLightboxFlip
+  activeLightboxFlip = null
+  current?.cancel()
   cleanupLightboxTransition()
 }
 
@@ -227,41 +189,49 @@ async function openLightbox(idx: number) {
   if (lightboxIndex.value !== null)
     return
 
-  if (!canUseViewTransitions()) {
+  if (!import.meta.client || prefersReducedMotion()) {
+    lightboxUpgradeReady.value = true
     lightboxIndex.value = idx
     return
   }
 
   const seq = ++lightboxVtSeq
-  const canMorph = isElementInViewport(thumbEls.get(idx))
+  const sourceEl = thumbEls.get(idx) ?? null
+  const sourceRect = getThumbRectIfVisible(idx)
   releaseLightboxScope = beginExclusiveTransition('viewer', () => {
     void interruptLightboxTransition()
   })
-  lightboxMorphIdx.value = canMorph ? idx : null
   lightboxVtState.value = 'opening'
+  lightboxUpgradeReady.value = false
+  if (sourceRect && sourceEl)
+    setHiddenThumb(sourceEl)
   const root = document.documentElement
   root.classList.add('vt-viewer')
   root.dataset.vtViewer = 'open'
+
+  lightboxIndex.value = idx
   await nextTick()
   if (seq !== lightboxVtSeq)
     return
 
   try {
-    const transition = document.startViewTransition(async () => {
-      lightboxIndex.value = idx
-      await nextTick()
-      if (canMorph)
-        await waitForLightboxImageReady(120)
-    })
-    activeLightboxTransition = transition
-    transition.ready.catch(() => {})
-    await transition.finished
-  }
-  catch {
-    if (seq === lightboxVtSeq)
-      lightboxIndex.value = idx
+    const frameEl = lightboxFrameRef.value
+    if (frameEl) {
+      const anim = runLightboxOpenFlip({
+        frameEl,
+        backdropEl: lightboxBackdropRef.value,
+        controlsEl: lightboxControlsRef.value,
+        sourceRect,
+      })
+      activeLightboxFlip = anim
+      await anim.finished
+    }
   }
   finally {
+    if (seq === lightboxVtSeq && lightboxIndex.value !== null) {
+      lightboxUpgradeReady.value = true
+      lockBodyScroll()
+    }
     cleanupLightboxTransition(seq)
   }
 }
@@ -276,39 +246,57 @@ async function closeLightbox() {
 
   const currentIdx = lightboxIndex.value
 
-  if (!canUseViewTransitions()) {
+  if (!import.meta.client || prefersReducedMotion()) {
+    setHiddenThumb(null)
+    lightboxUpgradeReady.value = false
     lightboxIndex.value = null
     return
   }
 
   const seq = ++lightboxVtSeq
-  const canMorph = isElementInViewport(thumbEls.get(currentIdx))
+  const sourceEl = thumbEls.get(currentIdx) ?? null
+  const sourceRect = getThumbRectIfVisible(currentIdx)
+  if (sourceRect && sourceEl)
+    setHiddenThumb(sourceEl)
+  else
+    setHiddenThumb(null)
+
   releaseLightboxScope = beginExclusiveTransition('viewer', () => {
     void interruptLightboxTransition()
   })
-  lightboxMorphIdx.value = canMorph ? currentIdx : null
   lightboxVtState.value = 'closing'
   const root = document.documentElement
   root.classList.add('vt-viewer')
   root.dataset.vtViewer = 'close'
-  await nextTick()
-  if (seq !== lightboxVtSeq)
-    return
+
+  const startOffset = { x: lightboxDragX, y: lightboxDragY }
+  const startBackdropOpacity = lightboxDragY !== 0
+    ? Math.max(0.45, 1 - Math.abs(lightboxDragY) / 420)
+    : 1
+  if (lightboxDragX !== 0 || lightboxDragY !== 0)
+    resetLightboxDrag(false)
 
   try {
-    const transition = document.startViewTransition(async () => {
-      lightboxIndex.value = null
-      await nextTick()
-    })
-    activeLightboxTransition = transition
-    transition.ready.catch(() => {})
-    await transition.finished
-  }
-  catch {
-    if (seq === lightboxVtSeq)
-      lightboxIndex.value = null
+    const frameEl = lightboxFrameRef.value
+    if (frameEl) {
+      const anim = runLightboxCloseFlip({
+        frameEl,
+        backdropEl: lightboxBackdropRef.value,
+        controlsEl: lightboxControlsRef.value,
+        sourceRect,
+        startOffset,
+        startBackdropOpacity,
+      })
+      activeLightboxFlip = anim
+      await anim.finished
+    }
   }
   finally {
+    setHiddenThumb(null)
+    if (seq === lightboxVtSeq) {
+      lightboxUpgradeReady.value = false
+      lightboxIndex.value = null
+    }
     cleanupLightboxTransition(seq)
   }
 }
@@ -317,7 +305,10 @@ function stepLightbox(delta: number) {
   if (lightboxIndex.value === null || images.value.length <= 1)
     return
   lightboxSlideDir.value = delta < 0 ? 'prev' : 'next'
-  lightboxIndex.value = (lightboxIndex.value + delta + images.value.length) % images.value.length
+  const nextIdx = (lightboxIndex.value + delta + images.value.length) % images.value.length
+  lightboxIndex.value = nextIdx
+  const nextThumb = thumbEls.get(nextIdx) ?? null
+  setHiddenThumb(nextThumb && getThumbRectIfVisible(nextIdx) ? nextThumb : null)
 }
 
 function applyLightboxDragVisual(x: number, y: number, animate: boolean) {
@@ -460,10 +451,12 @@ watch(lightboxIndex, (idx) => {
   if (idx !== null) {
     if (!releaseLightboxOverlay)
       releaseLightboxOverlay = acquireDarkOverlay()
-    lockBodyScroll()
+    if (!isLightboxTransitioning.value)
+      lockBodyScroll()
     syncLightboxLoaded()
   }
   else {
+    setHiddenThumb(null)
     releaseLightboxOverlay?.()
     releaseLightboxOverlay = null
     unlockBodyScroll()
@@ -489,6 +482,9 @@ onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   onUnmounted(() => {
     window.removeEventListener('keydown', onKeydown)
+    activeLightboxFlip?.cancel()
+    activeLightboxFlip = null
+    setHiddenThumb(null)
     releaseLightboxOverlay?.()
     releaseLightboxOverlay = null
     cancelLightboxDragRaf()
@@ -508,7 +504,7 @@ onMounted(() => {
       v-if="images.length === 1"
       :ref="el => setThumbRef(0, el)"
       class="photos relative isolate block max-w-full overflow-hidden rounded-sm bg-zinc-500/[0.06] align-top cursor-zoom-in"
-      :style="[getSingleImageBoxStyle(images[0]!), getThumbVtStyle(0)]"
+      :style="getSingleImageBoxStyle(images[0]!)"
       @click.stop.prevent="openLightbox(0)"
     >
       <div
@@ -546,7 +542,6 @@ onMounted(() => {
         :ref="el => setThumbRef(idx, el)"
         type="button"
         class="photos group relative isolate overflow-hidden rounded-sm bg-zinc-500/[0.06] aspect-square p-0 border-0 cursor-zoom-in"
-        :style="getThumbVtStyle(idx)"
         @click.stop.prevent="openLightbox(idx)"
       >
         <div
@@ -642,10 +637,11 @@ onMounted(() => {
               @before-enter="syncLightboxLoaded"
             >
               <div
+                ref="lightboxFrameRef"
                 :key="activeLightbox.cid"
                 class="note-lightbox-frame relative isolate overflow-hidden rounded-sm flex items-center justify-center pointer-events-auto cursor-default"
                 :class="lightboxFrameStyle ? '' : 'max-w-full max-h-full'"
-                :style="[lightboxFrameStyle, lightboxFrameVtStyle]"
+                :style="lightboxFrameStyle"
               >
                 <div
                   v-if="activeLightbox.placeholder && !lightboxPreviewSrc"
@@ -663,6 +659,7 @@ onMounted(() => {
                   class="no-preview absolute inset-0 z-0 block w-full h-full object-contain m-0! pointer-events-none"
                 >
                 <AdaptivePhoto
+                  v-if="shouldRenderLightboxFull"
                   ref="lightboxPhotoRef"
                   :src="activeLightbox.originalUrl || activeLightbox.url"
                   :blob-width="2400"
@@ -686,8 +683,8 @@ onMounted(() => {
           </div>
 
           <div
+            ref="lightboxControlsRef"
             class="fixed inset-0 z-30 pointer-events-none"
-            :style="lightboxControlsVtStyle"
           >
             <button
               type="button"

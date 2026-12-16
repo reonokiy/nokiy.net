@@ -2,6 +2,7 @@
 import type { CSSProperties } from 'vue'
 import type { PhotoItem, SiteRuntimeConfig } from '#shared/atproto'
 import type { LossyAdaptiveImageFormat } from '~/components/photos/helpers'
+import type { RectLike } from '~/logics/lightbox-flip'
 import IconArrowLeft from '~icons/ri/arrow-left-s-line'
 import IconArrowRight from '~icons/ri/arrow-right-s-line'
 import IconBluesky from '~icons/ri/bluesky-line'
@@ -15,16 +16,16 @@ import {
   prewarmPhotoUrl,
   resolveLossyImageFormat,
   shouldSkipPhotoPreload,
-  waitForAnyImageReady,
   withBlobImageParams,
 } from '~/components/photos/helpers'
 import { findCachedPhoto, getPayloadCachedData } from '~/logics/cache'
 import { useImageFormatSupport } from '~/logics/image-support'
+import { isValidRectInViewport, prefersReducedMotion } from '~/logics/lightbox-flip'
 import {
   beginExclusiveTransition,
-  canUseViewTransitions,
   hintNextNavigationDirection,
   skipNextViewTransitionOnce,
+  useNavTransitionActive,
   useViewTransitionTarget,
 } from '~/logics/view-transition'
 
@@ -83,16 +84,21 @@ const clientSwitched = ref(false)
 const heroFrameRef = ref<HTMLElement>()
 const heroPreviewRef = ref<{ imgRef?: HTMLImageElement }>()
 const heroPhotoRef = ref<{ imgRef?: HTMLImageElement }>()
-const viewerRef = ref<{ isZoomed?: boolean, waitForImageReady?: (timeoutMs?: number) => Promise<void> }>()
+const viewerRef = ref<{
+  isZoomed?: boolean
+  playOpenFlip?: (sourceRect?: RectLike | null) => Promise<void>
+  playCloseFlip?: (sourceRect?: RectLike | null) => Promise<void>
+  cancelFlipAnimation?: () => void
+}>()
 const preferredLossyFormat = useState<LossyAdaptiveImageFormat | undefined>('adaptive-photo-lossy-format', () => undefined)
 const { supportsAvif, supportsWebp } = useImageFormatSupport()
+const isNavTransitionActive = useNavTransitionActive()
 
 const viewerOpen = ref(false)
 const viewerRkey = ref<string | null>(null)
 const viewerVtState = ref<'idle' | 'opening' | 'closing'>('idle')
-const viewerMorphPhoto = ref(false)
+const heroHiddenForViewer = shallowRef(false)
 let viewerVtSeq = 0
-let activeViewerTransition: ViewTransition | null = null
 let releaseViewerScope: (() => void) | null = null
 
 const targetKey = computed(() => activePhoto.value ? buildPhotoTargetKey(activePhoto.value.rkey) : '')
@@ -107,6 +113,9 @@ const hasHeroDimensions = computed(() =>
 const hasHeroPreviewLayer = computed(() =>
   Boolean(hasHeroDimensions.value && heroSrc.value && isAdaptiveImagePath(heroSrc.value)),
 )
+const shouldRenderHeroUpgrade = computed(() =>
+  !hasHeroPreviewLayer.value || !isNavTransitionActive.value,
+)
 const frameStyle = computed<CSSProperties>(() => {
   const current = activePhoto.value
   if (!current?.width || !current?.height || current.width <= 0 || current.height <= 0)
@@ -118,8 +127,6 @@ const frameStyle = computed<CSSProperties>(() => {
   }
 })
 const heroFrameTransitionStyle = computed<CSSProperties | undefined>(() => {
-  if (viewerVtState.value !== 'idle' && viewerMorphPhoto.value && !viewerOpen.value)
-    return { viewTransitionName: 'vt-viewer-photo' }
   if (activePhoto.value)
     return photoHeroStyle('photo', activePhoto.value, 'vt-photo')
   return heroStyle(`photo:${rkey.value}`, 'vt-photo')
@@ -177,31 +184,18 @@ const nextPhoto = computed(() => {
   return idx >= 0 && idx < viewerPhotos.value.length - 1 ? viewerPhotos.value[idx + 1] : undefined
 })
 
-function canUseViewerTransition(): boolean {
-  return canUseViewTransitions()
-}
-
-function isHeroInViewport(): boolean {
+function getHeroRectIfVisible(): RectLike | null {
   const el = heroFrameRef.value
-  if (!el)
-    return false
+  if (!el || !el.isConnected)
+    return null
   const rect = el.getBoundingClientRect()
-  return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight
-}
-
-async function waitForHeroImageReady(timeoutMs = 120): Promise<void> {
-  if (!import.meta.client)
-    return
-  await waitForAnyImageReady([heroPhotoRef.value?.imgRef, heroPreviewRef.value?.imgRef], timeoutMs)
-  syncHeroImagesLoaded()
+  return isValidRectInViewport(rect) ? rect : null
 }
 
 function cleanupViewerTransition(seq?: number) {
   if (seq !== undefined && seq !== viewerVtSeq)
     return
-  activeViewerTransition = null
   viewerVtState.value = 'idle'
-  viewerMorphPhoto.value = false
   const release = releaseViewerScope
   releaseViewerScope = null
   release?.()
@@ -214,15 +208,7 @@ function cleanupViewerTransition(seq?: number) {
 
 async function interruptViewerTransition() {
   viewerVtSeq += 1
-  const current = activeViewerTransition
-  activeViewerTransition = null
-  if (current) {
-    try {
-      current.skipTransition()
-    }
-    catch {}
-    await current.finished.catch(() => {})
-  }
+  viewerRef.value?.cancelFlipAnimation?.()
   cleanupViewerTransition()
 }
 
@@ -233,41 +219,30 @@ async function openViewer() {
     await interruptViewerTransition()
   if (!activePhoto.value || viewerOpen.value)
     return
-  if (!canUseViewerTransition()) {
+  if (!import.meta.client || prefersReducedMotion()) {
     viewerRkey.value = activePhoto.value.rkey
     viewerOpen.value = true
     return
   }
 
   const seq = ++viewerVtSeq
-  const morph = isHeroInViewport()
+  const sourceRect = getHeroRectIfVisible()
   releaseViewerScope = beginExclusiveTransition('viewer', () => {
     void interruptViewerTransition()
   })
   viewerRkey.value = activePhoto.value.rkey
-  viewerMorphPhoto.value = morph
   viewerVtState.value = 'opening'
+  heroHiddenForViewer.value = Boolean(sourceRect)
   const root = document.documentElement
   root.classList.add('vt-viewer')
   root.dataset.vtViewer = 'open'
+  viewerOpen.value = true
   await nextTick()
   if (seq !== viewerVtSeq)
     return
 
   try {
-    const transition = document.startViewTransition(async () => {
-      viewerOpen.value = true
-      await nextTick()
-      if (morph)
-        await viewerRef.value?.waitForImageReady?.(120)
-    })
-    activeViewerTransition = transition
-    transition.ready.catch(() => {})
-    await transition.finished
-  }
-  catch {
-    if (seq === viewerVtSeq)
-      viewerOpen.value = true
+    await viewerRef.value?.playOpenFlip?.(sourceRect)
   }
   finally {
     cleanupViewerTransition(seq)
@@ -294,7 +269,8 @@ async function handleViewerClose() {
   const selectedPhoto = targetSwitched ? viewerPhotos.value.find(item => item.rkey === selectedRkey) : undefined
   const targetPath = selectedPhoto ? getPhotoPath(selectedPhoto) : `/photos/${encodeURIComponent(selectedRkey || '')}`
 
-  if (!canUseViewerTransition()) {
+  if (!import.meta.client || prefersReducedMotion()) {
+    heroHiddenForViewer.value = false
     viewerRkey.value = null
     viewerOpen.value = false
     if (targetSwitched && selectedRkey) {
@@ -305,43 +281,36 @@ async function handleViewerClose() {
   }
 
   const seq = ++viewerVtSeq
-  const canMorph = !viewerRef.value?.isZoomed && (targetSwitched || isHeroInViewport())
   releaseViewerScope = beginExclusiveTransition('viewer', () => {
     void interruptViewerTransition()
   })
-  viewerMorphPhoto.value = canMorph
   viewerVtState.value = 'closing'
   const root = document.documentElement
   root.classList.add('vt-viewer')
   root.dataset.vtViewer = 'close'
-  await nextTick()
+
+  if (targetSwitched && selectedRkey) {
+    skipNextViewTransitionOnce()
+    await router.replace(targetPath).catch(() => {})
+    window.scrollTo(0, 0)
+    await nextTick()
+  }
+
   if (seq !== viewerVtSeq)
     return
 
+  const sourceRect = viewerRef.value?.isZoomed ? null : getHeroRectIfVisible()
+  heroHiddenForViewer.value = Boolean(sourceRect)
+
   try {
-    const transition = document.startViewTransition(async () => {
-      viewerOpen.value = false
-      viewerRkey.value = null
-      if (targetSwitched && selectedRkey) {
-        skipNextViewTransitionOnce()
-        await router.replace(targetPath).catch(() => {})
-        window.scrollTo(0, 0)
-      }
-      await nextTick()
-      if (canMorph)
-        await waitForHeroImageReady(120)
-    })
-    activeViewerTransition = transition
-    transition.ready.catch(() => {})
-    await transition.finished
+    await viewerRef.value?.playCloseFlip?.(sourceRect)
   }
-  catch {
+  finally {
+    heroHiddenForViewer.value = false
     if (seq === viewerVtSeq) {
       viewerOpen.value = false
       viewerRkey.value = null
     }
-  }
-  finally {
     cleanupViewerTransition(seq)
   }
 }
@@ -438,7 +407,7 @@ function resolveCurrentLossyFormat(): LossyAdaptiveImageFormat | undefined {
 }
 
 function preloadAdjacentHeroImages() {
-  if (!import.meta.client || shouldSkipPhotoPreload())
+  if (!import.meta.client || isNavTransitionActive.value || shouldSkipPhotoPreload())
     return
   const format = resolveCurrentLossyFormat()
   if (!format)
@@ -487,11 +456,17 @@ watch([rkey, () => activePhoto.value?.rkey], () => {
   syncHeroImagesLoaded()
 }, { flush: 'post' })
 
-watch([prevPhoto, nextPhoto, supportsAvif, supportsWebp, preferredLossyFormat], () => {
+watch([prevPhoto, nextPhoto, supportsAvif, supportsWebp, preferredLossyFormat, isNavTransitionActive], () => {
   preloadAdjacentHeroImages()
 })
 
+watch(isNavTransitionActive, (active) => {
+  if (!active)
+    void nextTick(() => syncHeroImagesLoaded())
+})
+
 onUnmounted(() => {
+  heroHiddenForViewer.value = false
   window.removeEventListener('scroll', updateRevealThresholds)
   resetPlaceholderSettle()
   cleanupViewerTransition()
@@ -542,7 +517,10 @@ onUnmounted(() => {
             ref="heroFrameRef"
             :key="`frame:${activePhoto.rkey}`"
             class="photos relative isolate overflow-hidden rounded-sm mx-auto max-w-[min(100%,56rem)] max-h-[calc(100svh-14rem)] bg-zinc-500/[0.06] flex items-center justify-center cursor-zoom-in"
-            :class="hasHeroDimensions ? '' : 'w-fit'"
+            :class="[
+              hasHeroDimensions ? '' : 'w-fit',
+              heroHiddenForViewer ? 'invisible' : '',
+            ]"
             :data-vt-hero="isHeroRouteTarget ? 'vt-photo' : undefined"
             :style="[frameStyle, heroFrameTransitionStyle]"
             @click="openViewer"
@@ -567,7 +545,7 @@ onUnmounted(() => {
               :width="activePhoto.width"
               :height="activePhoto.height"
               loading="eager"
-              decoding="sync"
+              decoding="async"
               data-photo-layer="preview"
               :img-class="[
                 'no-preview absolute inset-0 z-1 block w-full h-full object-contain m-0! pointer-events-none transition-opacity duration-200',
@@ -579,6 +557,7 @@ onUnmounted(() => {
               @error="handlePreviewError"
             />
             <AdaptivePhoto
+              v-if="shouldRenderHeroUpgrade"
               :key="activePhoto.rkey"
               ref="heroPhotoRef"
               :src="heroSrc"
@@ -636,7 +615,7 @@ onUnmounted(() => {
           class="pt-8 photo-reveal"
           :class="showDetails ? 'is-revealed' : ''"
         >
-          <PhotoExifPanel :photo="activePhoto" class="mb-5" />
+          <PhotoExifPanel :photo="activePhoto" :active="showDetails && !isNavTransitionActive" class="mb-5" />
 
           <div v-if="activePhoto.tags.length" class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-6 text-sm">
             <NuxtLink
@@ -697,7 +676,6 @@ onUnmounted(() => {
         :photos="viewerPhotos"
         :current-index="viewerIndex"
         :transitioning="viewerVtState !== 'idle'"
-        :morph-photo="viewerMorphPhoto"
         @close="handleViewerClose"
         @index-change="handleViewerIndexChange"
       />

@@ -909,11 +909,13 @@ test('progressive photo preview underlayer stays crisp across /photos -> /photos
   expect(gridImgInfo.src).not.toContain('f=jxl')
 
   // Tap into photo detail and verify progressive 3-layer stack:
-  // Layer 1 (800px cached preview, no jxl) + Layer 2 (1200px lossy hero, no jxl).
+  // Layer 1 (800px cached preview, no jxl) renders immediately during the zoom, then
+  // Layer 2 (1200px lossy hero, no jxl) mounts once the route View Transition finishes.
   await resetCls(page)
   await firstTile.click()
   await expect(page).toHaveURL(/\/photos\/[^/]+$/)
   await expect(page.locator('article .photos.cursor-zoom-in')).toBeVisible()
+  await expect(page.locator('img[data-photo-layer="hero"]')).toBeAttached({ timeout: 5_000 })
 
   const detailLayers = await page.evaluate(() => {
     const previewImg = document.querySelector<HTMLImageElement>('img[data-photo-layer="preview"]')
@@ -933,12 +935,14 @@ test('progressive photo preview underlayer stays crisp across /photos -> /photos
   expect(detailLayers.heroHasJxl).toBe(false)
 
   // Wait for 1200px hero to finish decoding, then open fullscreen PhotoViewer and verify:
-  // Layer 1 (1200px cached preview, no jxl) + Layer 2 (2400px / lossless image/jxl source preserved).
+  // Layer 1 (1200px cached preview, no jxl) renders immediately during GPU FLIP zoom, then
+  // Layer 2 (2400px / lossless image/jxl source preserved) mounts once the zoom settles.
   await expect.poll(() =>
     page.locator('img[data-photo-layer="hero"]').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), { timeout: 15_000 }).toBe(true)
 
   await page.locator('article .photos.cursor-zoom-in').click()
   await expect(page.locator('[role="dialog"][aria-modal="true"]')).toBeVisible()
+  await expect(page.locator('[role="dialog"][aria-modal="true"] img[data-photo-layer="full"]')).toBeAttached({ timeout: 5_000 })
   const viewerLayers = await page.evaluate(() => {
     const dialog = document.querySelector('[role="dialog"][aria-modal="true"]')
     const previewImg = dialog?.querySelector<HTMLImageElement>('img[data-photo-layer="preview"]')

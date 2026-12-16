@@ -286,7 +286,7 @@ html.vt-nav::view-transition-new(vt-section-nav) {
 
 html.vt-nav::view-transition-group(vt-photo) {
   z-index: 50;
-  animation-duration: 0.32s;
+  animation-duration: 0.28s;
   animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -297,8 +297,25 @@ html.vt-nav::view-transition-new(vt-photo) {
   object-fit: cover;
   overflow: clip;
   mix-blend-mode: normal;
-  animation-duration: 0.32s;
+  animation-duration: 0.28s;
   animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Pure GPU transform-only morph when old and new photo rects share aspect ratio.
+ * Suppresses per-frame UA width/height animation and double-snapshot crossfade for 120Hz Safari smoothness. */
+html.vt-nav[data-vt-photo-gpu]::view-transition-group(vt-photo) {
+  animation: none;
+  transform-origin: 0 0;
+}
+
+html.vt-nav[data-vt-photo-gpu='new']::view-transition-old(vt-photo),
+html.vt-nav[data-vt-photo-gpu='old']::view-transition-new(vt-photo) {
+  display: none;
+}
+
+html.vt-nav[data-vt-photo-gpu='new']::view-transition-new(vt-photo),
+html.vt-nav[data-vt-photo-gpu='old']::view-transition-old(vt-photo) {
+  animation: none;
 }
 
 @keyframes vt-fade-out {
@@ -458,97 +475,13 @@ html.vt-nav[data-vt-dir='filter']::view-transition-new(root) {
   animation: vt-fade-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes vt-viewer-strip-in {
-  from {
-    transform: translate3d(0, 16px, 0);
-  }
-  to {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes vt-viewer-strip-out {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(0, 12px, 0);
-  }
-}
-
-html.vt-viewer[data-vt-viewer='open']::view-transition-old(root) {
-  z-index: 1;
-  animation: none;
-}
-
-html.vt-viewer[data-vt-viewer='open']::view-transition-new(root) {
-  z-index: 10;
-  animation: vt-fade-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-html.vt-viewer[data-vt-viewer='close']::view-transition-new(root) {
-  z-index: 1;
-  animation: none;
-}
-
-html.vt-viewer[data-vt-viewer='close']::view-transition-old(root) {
-  z-index: 10;
-  animation: vt-fade-out 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-html.vt-viewer::view-transition-group(vt-viewer-photo) {
-  z-index: 60;
-  animation-duration: 0.38s;
-  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-html.vt-viewer::view-transition-old(vt-viewer-photo),
-html.vt-viewer::view-transition-new(vt-viewer-photo) {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  overflow: clip;
-  mix-blend-mode: normal;
-  animation-duration: 0.38s;
-  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-html.vt-viewer::view-transition-group(vt-viewer-filmstrip),
-html.vt-viewer::view-transition-group(vt-viewer-controls) {
-  z-index: 70;
-  animation: none;
-}
-
-html.vt-viewer[data-vt-viewer='open']::view-transition-new(vt-viewer-filmstrip) {
-  animation:
-    vt-fade-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both,
-    vt-viewer-strip-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
-}
-
-html.vt-viewer[data-vt-viewer='open']::view-transition-new(vt-viewer-controls) {
-  animation: vt-fade-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
-}
-
-html.vt-viewer[data-vt-viewer='close']::view-transition-old(vt-viewer-filmstrip) {
-  animation:
-    vt-fade-out 0.16s cubic-bezier(0.25, 1, 0.5, 1) both,
-    vt-viewer-strip-out 0.18s cubic-bezier(0.25, 1, 0.5, 1) both;
-}
-
-html.vt-viewer[data-vt-viewer='close']::view-transition-old(vt-viewer-controls) {
-  animation: vt-fade-out 0.14s cubic-bezier(0.25, 1, 0.5, 1) both;
-}
-
 @media (prefers-reduced-motion: reduce) {
   html.theme-transition::view-transition-group(*),
   html.theme-transition::view-transition-old(*),
   html.theme-transition::view-transition-new(*),
   html.vt-nav::view-transition-group(*),
   html.vt-nav::view-transition-old(*),
-  html.vt-nav::view-transition-new(*),
-  html.vt-viewer::view-transition-group(*),
-  html.vt-viewer::view-transition-old(*),
-  html.vt-viewer::view-transition-new(*) {
+  html.vt-nav::view-transition-new(*) {
     animation: none !important;
   }
 }

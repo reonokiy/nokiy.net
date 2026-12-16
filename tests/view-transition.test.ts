@@ -2,6 +2,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  computeLightboxFlipKeyframes,
+  isValidRectInViewport,
+} from '../src/logics/lightbox-flip'
+import {
   beginExclusiveTransition,
   clearActiveNoteThreadRkeys,
   consumeHintedNavigationDirection,
@@ -13,8 +17,10 @@ import {
   matchesPhotoTransitionKey,
   resolveNavigationTransition,
   setActiveNoteThreadRkeys,
+  setNavTransitionActive,
   skipNextViewTransitionHeroOnce,
   skipNextViewTransitionOnce,
+  useNavTransitionActive,
 } from '../src/logics/view-transition'
 
 test('resolveNavigationTransition keeps AdminNav pinned across all /admin/photos* routes', () => {
@@ -146,4 +152,40 @@ test('one-shot flags, thread tracking, and exclusive scope coordination behave c
   assert.equal(navCancelled, 1)
   releaseNav()
   releaseTheme()
+
+  const navActive = useNavTransitionActive()
+  assert.equal(navActive.value, false)
+  setNavTransitionActive(true)
+  assert.equal(navActive.value, true)
+  setNavTransitionActive(false)
+  assert.equal(navActive.value, false)
+})
+
+test('computeLightboxFlipKeyframes computes pure GPU transform for matching aspect ratios and cover-crop clipPath for cropped thumbnails', () => {
+  const sameAspect = computeLightboxFlipKeyframes(
+    { left: 20, top: 100, width: 180, height: 120 },
+    { left: 15, top: 200, width: 360, height: 240 },
+  )
+  assert.ok(sameAspect)
+  assert.equal(sameAspect.isCropped, false)
+  assert.equal(sameAspect.fromClipPath, undefined)
+  assert.match(sameAspect.fromTransform, /^translate3d\(-85\.00px, -160\.00px, 0\) scale\(0\.50000, 0\.50000\)$/)
+  assert.equal(sameAspect.toTransform, 'translate3d(0.00px, 0.00px, 0) scale(1, 1)')
+
+  // Square 150x150 object-cover tile -> 360x240 landscape lightbox frame
+  const cropped = computeLightboxFlipKeyframes(
+    { left: 10, top: 50, width: 150, height: 150 },
+    { left: 15, top: 200, width: 360, height: 240 },
+    { startOffset: { x: 0, y: 72 } },
+  )
+  assert.ok(cropped)
+  assert.equal(cropped.isCropped, true)
+  assert.match(cropped.fromTransform, /scale\(0\.62500\)$/)
+  assert.equal(cropped.toTransform, 'translate3d(0.00px, 72.00px, 0) scale(1, 1)')
+  assert.equal(cropped.fromClipPath, 'inset(0.00px 60.00px round 3.20px)')
+  assert.equal(cropped.toClipPath, 'inset(0px 0px round 2px)')
+
+  assert.equal(isValidRectInViewport({ left: 0, top: 10, width: 100, height: 100 }, 390, 844), true)
+  assert.equal(isValidRectInViewport({ left: 0, top: -120, width: 100, height: 100 }, 390, 844), false)
+  assert.equal(isValidRectInViewport({ left: 0, top: 900, width: 100, height: 100 }, 390, 844), false)
 })

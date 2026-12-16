@@ -27,9 +27,12 @@ interface ExposureEntry {
   icon: Component
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   photo: PhotoItem
-}>()
+  active?: boolean
+}>(), {
+  active: true,
+})
 
 const exposureItems = computed<ExposureEntry[]>(() => {
   const list: ExposureEntry[] = []
@@ -166,7 +169,7 @@ const hasContent = computed(() => hasMetadata.value || Boolean(thumbnailUrl.valu
 
       <div v-if="thumbnailUrl" class="min-w-0">
         <ClientOnly>
-          <PhotoHistogram :src="thumbnailUrl" tone="auto" height-class="h-22" />
+          <PhotoHistogram :src="thumbnailUrl" :active="active" tone="auto" height-class="h-22" />
           <template #fallback>
             <div aria-hidden="true" class="h-22 w-full rounded-sm bg-zinc-500/8 dark:bg-zinc-400/8" />
           </template>

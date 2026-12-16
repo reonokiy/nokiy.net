@@ -12,9 +12,11 @@ const props = withDefaults(defineProps<{
   src: string
   tone?: 'auto' | 'dark'
   heightClass?: string
+  active?: boolean
 }>(), {
   tone: 'auto',
   heightClass: 'h-24',
+  active: true,
 })
 
 const { isDark } = usePreferences()
@@ -77,9 +79,26 @@ async function fetchHistogram(src: string) {
   }
 }
 
+let loadedSrc: string | null = null
+
+function maybeFetchHistogram(src = props.src) {
+  if (!import.meta.client || !props.active)
+    return
+  if (loadedSrc === src && histogramData.value)
+    return
+  loadedSrc = src
+  void fetchHistogram(src)
+}
+
 watch(() => props.src, (src) => {
-  if (import.meta.client)
-    void fetchHistogram(src)
+  loadedSrc = null
+  histogramData.value = null
+  maybeFetchHistogram(src)
+})
+
+watch(() => props.active, (isActive) => {
+  if (isActive)
+    maybeFetchHistogram()
 })
 
 watch(effectiveDark, () => {
@@ -96,7 +115,7 @@ onMounted(() => {
     resizeObserver.observe(containerRef.value)
   }
 
-  void fetchHistogram(props.src)
+  maybeFetchHistogram()
 })
 
 onUnmounted(() => {
