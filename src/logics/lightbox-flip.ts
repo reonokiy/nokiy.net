@@ -1,3 +1,5 @@
+import { EASE_OUT_EXPO, resolveSpringEasing } from '~/logics/motion'
+
 export interface RectLike {
   left: number
   top: number
@@ -19,12 +21,11 @@ export interface RunningFlipAnimation {
 }
 
 const ASPECT_RATIO_EPSILON = 0.03
-const OPEN_DURATION_MS = 280
-const CLOSE_DURATION_MS = 240
-const BACKDROP_OPEN_DURATION_MS = 220
-const BACKDROP_CLOSE_DURATION_MS = 200
-const MORPH_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)'
-const FADE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
+const OPEN_DURATION_MS = 340
+const CLOSE_DURATION_MS = 270
+const BACKDROP_OPEN_DURATION_MS = 240
+const BACKDROP_CLOSE_DURATION_MS = 210
+const FADE_EASING = EASE_OUT_EXPO
 
 export function prefersReducedMotion(): boolean {
   if (!import.meta.client || typeof window === 'undefined' || typeof window.matchMedia !== 'function')
@@ -58,6 +59,7 @@ export function computeLightboxFlipKeyframes(
   targetRect: RectLike,
   options: {
     startOffset?: { x: number, y: number }
+    startScale?: number
     borderRadiusPx?: number
   } = {},
 ): LightboxFlipKeyframes | null {
@@ -72,6 +74,7 @@ export function computeLightboxFlipKeyframes(
 
   const startX = options.startOffset?.x ?? 0
   const startY = options.startOffset?.y ?? 0
+  const startScale = options.startScale ?? 1
   const radius = options.borderRadiusPx ?? 2
 
   const sourceCx = sourceRect.left + sourceRect.width / 2
@@ -86,7 +89,8 @@ export function computeLightboxFlipKeyframes(
   const maxScale = Math.max(scaleX, scaleY)
   const ratioDiff = maxScale > 0 ? Math.abs(scaleX - scaleY) / maxScale : 0
 
-  const toTransform = `translate3d(${startX.toFixed(2)}px, ${startY.toFixed(2)}px, 0) scale(1, 1)`
+  const scaleStr = startScale === 1 ? '1, 1' : `${startScale.toFixed(5)}, ${startScale.toFixed(5)}`
+  const toTransform = `translate3d(${startX.toFixed(2)}px, ${startY.toFixed(2)}px, 0) scale(${scaleStr})`
 
   if (ratioDiff < ASPECT_RATIO_EPSILON) {
     return {
@@ -216,6 +220,7 @@ export function runLightboxOpenFlip(options: RunLightboxOpenOptions): RunningFli
   const startAnimations = (): Animation[] => {
     restoreStartInlineStyles()
     const animations: Animation[] = []
+    const morphEasing = resolveSpringEasing('settle')
 
     if (flip) {
       const startFrame: Keyframe = flip.isCropped
@@ -227,18 +232,18 @@ export function runLightboxOpenFlip(options: RunLightboxOpenOptions): RunningFli
 
       animations.push(frameEl.animate([startFrame, endFrame], {
         duration: OPEN_DURATION_MS,
-        easing: MORPH_EASING,
+        easing: morphEasing,
       }))
     }
     else {
       animations.push(frameEl.animate(
         [
-          { opacity: 0, transform: 'translate3d(0, 10px, 0) scale(0.97)' },
+          { opacity: 0, transform: 'translate3d(0, 12px, 0) scale(0.96)' },
           { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
         ],
         {
-          duration: BACKDROP_OPEN_DURATION_MS,
-          easing: FADE_EASING,
+          duration: OPEN_DURATION_MS,
+          easing: morphEasing,
         },
       ))
     }
@@ -255,10 +260,13 @@ export function runLightboxOpenFlip(options: RunLightboxOpenOptions): RunningFli
 
     if (controlsEl) {
       animations.push(controlsEl.animate(
-        [{ opacity: 0 }, { opacity: 1 }],
+        [
+          { opacity: 0, transform: 'translate3d(0, 6px, 0)' },
+          { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+        ],
         {
-          duration: 180,
-          delay: 70,
+          duration: 210,
+          delay: 85,
           easing: FADE_EASING,
           fill: 'backwards',
         },
@@ -316,7 +324,9 @@ export interface RunLightboxCloseOptions {
   filmstripEl?: HTMLElement | null
   sourceRect?: RectLike | null
   startOffset?: { x: number, y: number }
+  startScale?: number
   startBackdropOpacity?: number
+  startControlsOpacity?: number
 }
 
 export function runLightboxCloseFlip(options: RunLightboxCloseOptions): RunningFlipAnimation {
@@ -327,7 +337,9 @@ export function runLightboxCloseFlip(options: RunLightboxCloseOptions): RunningF
     filmstripEl,
     sourceRect,
     startOffset,
+    startScale,
     startBackdropOpacity,
+    startControlsOpacity,
   } = options
 
   if (prefersReducedMotion() || typeof frameEl.animate !== 'function') {
@@ -336,10 +348,11 @@ export function runLightboxCloseFlip(options: RunLightboxCloseOptions): RunningF
 
   const targetRect = frameEl.getBoundingClientRect()
   const flip = sourceRect && isValidRectInViewport(sourceRect)
-    ? computeLightboxFlipKeyframes(sourceRect, targetRect, { startOffset })
+    ? computeLightboxFlipKeyframes(sourceRect, targetRect, { startOffset, startScale })
     : null
 
   const animations: Animation[] = []
+  const morphEasing = resolveSpringEasing('settle')
   const prevFrameWillChange = frameEl.style.willChange
   const prevBackdropWillChange = backdropEl?.style.willChange ?? ''
 
@@ -357,17 +370,19 @@ export function runLightboxCloseFlip(options: RunLightboxCloseOptions): RunningF
 
     animations.push(frameEl.animate([startFrame, endFrame], {
       duration: CLOSE_DURATION_MS,
-      easing: MORPH_EASING,
+      easing: morphEasing,
       fill: 'forwards',
     }))
   }
   else {
     const ox = startOffset?.x ?? 0
     const oy = startOffset?.y ?? 0
+    const initialScale = startScale ?? 1
+    const exitScale = Math.max(0.84, initialScale * 0.94)
     animations.push(frameEl.animate(
       [
-        { opacity: 1, transform: `translate3d(${ox.toFixed(2)}px, ${oy.toFixed(2)}px, 0) scale(1)` },
-        { opacity: 0, transform: `translate3d(${ox.toFixed(2)}px, ${(oy + 14).toFixed(2)}px, 0) scale(0.96)` },
+        { opacity: 1, transform: `translate3d(${ox.toFixed(2)}px, ${oy.toFixed(2)}px, 0) scale(${initialScale.toFixed(5)})` },
+        { opacity: 0, transform: `translate3d(${ox.toFixed(2)}px, ${(oy + 20).toFixed(2)}px, 0) scale(${exitScale.toFixed(5)})` },
       ],
       {
         duration: BACKDROP_CLOSE_DURATION_MS,
@@ -389,9 +404,10 @@ export function runLightboxCloseFlip(options: RunLightboxCloseOptions): RunningF
     ))
   }
 
+  const controlsFromOpacity = startControlsOpacity ?? 1
   if (controlsEl) {
     animations.push(controlsEl.animate(
-      [{ opacity: 1 }, { opacity: 0 }],
+      [{ opacity: controlsFromOpacity }, { opacity: 0 }],
       {
         duration: 130,
         easing: FADE_EASING,
@@ -403,8 +419,8 @@ export function runLightboxCloseFlip(options: RunLightboxCloseOptions): RunningF
   if (filmstripEl) {
     animations.push(filmstripEl.animate(
       [
-        { opacity: 1, transform: 'translate3d(0, 0, 0)' },
-        { opacity: 0, transform: 'translate3d(0, 10px, 0)' },
+        { opacity: controlsFromOpacity, transform: 'translate3d(0, 0, 0)' },
+        { opacity: 0, transform: 'translate3d(0, 12px, 0)' },
       ],
       {
         duration: 150,

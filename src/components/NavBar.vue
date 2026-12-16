@@ -74,8 +74,8 @@ onUnmounted(() => {
     type="button"
     title="Scroll to top"
     aria-label="Scroll to top"
-    class="fixed right-3 bottom-3 w-10 h-10 hover:op100 rounded-full hover:bg-hex-8883 transition-[opacity,background-color] duration-200 z-100 print:hidden"
-    :class="showBackToTop ? 'op30' : 'op0! pointer-events-none'"
+    class="back-to-top fixed right-3 bottom-3 w-10 h-10 hover:op100 rounded-full hover:bg-hex-8883 z-100 print:hidden flex items-center justify-center"
+    :class="showBackToTop ? 'is-visible op30' : 'op0! pointer-events-none'"
     @click="toTop()"
   >
     <IconArrowUp class="nav-icon" aria-hidden="true" />
@@ -97,6 +97,16 @@ onUnmounted(() => {
 
 .header h1 {
   margin-bottom: 0;
+}
+
+.brand-link {
+  transition:
+    opacity 0.2s ease,
+    transform 0.22s var(--ease-spring);
+}
+
+.brand-link:active {
+  transform: scale(0.92);
 }
 
 .brand-link:focus-visible {
@@ -125,7 +135,9 @@ onUnmounted(() => {
   cursor: pointer;
   text-decoration: none;
   color: inherit;
-  transition: opacity 0.2s ease;
+  transition:
+    opacity 0.2s ease,
+    transform 0.22s var(--ease-spring);
   opacity: 0.6;
   outline: none;
   display: inline-flex;
@@ -136,6 +148,10 @@ onUnmounted(() => {
 .nav a:hover {
   opacity: 1;
   text-decoration-color: inherit;
+}
+
+.nav a:active {
+  transform: scale(0.88);
 }
 
 .nav a:focus-visible {
@@ -153,5 +169,30 @@ onUnmounted(() => {
 
 .nav .right > * {
   margin: auto;
+}
+
+.back-to-top {
+  transform: translate3d(0, 10px, 0) scale(0.92);
+  transition:
+    opacity 0.24s var(--ease-out-expo),
+    transform 0.32s var(--ease-spring),
+    background-color 0.2s ease;
+}
+
+.back-to-top.is-visible {
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.back-to-top.is-visible:active {
+  transform: translate3d(0, 0, 0) scale(0.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-link,
+  .nav a,
+  .back-to-top {
+    transition: none;
+    transform: none;
+  }
 }
 </style>

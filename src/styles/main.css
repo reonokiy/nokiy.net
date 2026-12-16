@@ -2,8 +2,32 @@
   --c-bg: #fff;
   --c-scrollbar: #eee;
   --c-scrollbar-hover: #bbb;
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   color: #374151;
   color-scheme: light;
+}
+
+@supports (animation-timing-function: linear(0, 1)) {
+  :root {
+    --ease-spring: linear(
+      0,
+      0.012,
+      0.047 2.2%,
+      0.175 4.8%,
+      0.562 11.4%,
+      0.788 16.5%,
+      0.916 21.5%,
+      0.98 26.2%,
+      1.008 30.8%,
+      1.016 35.6%,
+      1.014 41.2%,
+      1.006 49.5%,
+      1.001 60.2%,
+      0.999 75%,
+      1
+    );
+  }
 }
 
 html {
@@ -256,6 +280,12 @@ html.vt-nav[data-vt-pin-nav='admin'] .vt-admin-nav {
   view-transition-name: vt-section-nav;
 }
 
+html.vt-nav[data-vt-pin-nav='subnav'] .vt-sub-nav .vt-tab-indicator,
+html.vt-nav[data-vt-pin-nav='admin'] .vt-admin-nav .vt-tab-indicator {
+  view-transition-name: vt-tab-indicator;
+  transition: none !important;
+}
+
 html.vt-nav::view-transition-group(root) {
   z-index: 10;
   animation: none;
@@ -292,10 +322,31 @@ html.vt-nav::view-transition-new(vt-section-nav) {
   mix-blend-mode: normal;
 }
 
+html.vt-nav::view-transition-group(vt-tab-indicator) {
+  z-index: 25;
+  animation-duration: 0.32s;
+  animation-timing-function: var(--ease-spring);
+}
+
+html.vt-nav::view-transition-image-pair(vt-tab-indicator) {
+  isolation: auto;
+}
+
+html.vt-nav::view-transition-old(vt-tab-indicator) {
+  display: none;
+}
+
+html.vt-nav::view-transition-new(vt-tab-indicator) {
+  width: 100%;
+  height: 100%;
+  animation: none;
+  mix-blend-mode: normal;
+}
+
 html.vt-nav::view-transition-group(vt-photo) {
   z-index: 50;
-  animation-duration: 0.28s;
-  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  animation-duration: 0.32s;
+  animation-timing-function: var(--ease-spring);
 }
 
 html.vt-nav::view-transition-old(vt-photo),
@@ -305,8 +356,8 @@ html.vt-nav::view-transition-new(vt-photo) {
   object-fit: cover;
   overflow: clip;
   mix-blend-mode: normal;
-  animation-duration: 0.28s;
-  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  animation-duration: 0.32s;
+  animation-timing-function: var(--ease-spring);
 }
 
 /* Pure GPU transform-only morph when old and new photo rects share aspect ratio.
@@ -326,39 +377,67 @@ html.vt-nav[data-vt-photo-gpu='old']::view-transition-old(vt-photo) {
   animation: none;
 }
 
-@keyframes vt-fade-out {
+/* Depth transitions (parent <-> child detail): subtle scale depth + lateral glide */
+@keyframes vt-depth-push-old {
   from {
     opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
   to {
     opacity: 0;
+    transform: translate3d(-18px, 0, 0) scale(0.985);
   }
 }
 
-@keyframes vt-fade-in {
+@keyframes vt-depth-push-new {
   from {
     opacity: 0;
+    transform: translate3d(26px, 0, 0) scale(1.008);
   }
   to {
     opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
-@keyframes vt-push-old {
+@keyframes vt-depth-pop-old {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0) scale(1.006);
+  }
+}
+
+@keyframes vt-depth-pop-new {
+  from {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* Lateral sibling transitions (tabs / prev-next photo): planar horizontal slide with zero depth scale */
+@keyframes vt-tab-right-old {
   from {
     opacity: 1;
     transform: translate3d(0, 0, 0);
   }
   to {
     opacity: 0;
-    transform: translate3d(-12px, 0, 0);
+    transform: translate3d(-22px, 0, 0);
   }
 }
 
-@keyframes vt-push-new {
+@keyframes vt-tab-right-new {
   from {
     opacity: 0;
-    transform: translate3d(14px, 0, 0);
+    transform: translate3d(24px, 0, 0);
   }
   to {
     opacity: 1;
@@ -366,21 +445,21 @@ html.vt-nav[data-vt-photo-gpu='old']::view-transition-old(vt-photo) {
   }
 }
 
-@keyframes vt-pop-old {
+@keyframes vt-tab-left-old {
   from {
     opacity: 1;
     transform: translate3d(0, 0, 0);
   }
   to {
     opacity: 0;
-    transform: translate3d(12px, 0, 0);
+    transform: translate3d(22px, 0, 0);
   }
 }
 
-@keyframes vt-pop-new {
+@keyframes vt-tab-left-new {
   from {
     opacity: 0;
-    transform: translate3d(-14px, 0, 0);
+    transform: translate3d(-24px, 0, 0);
   }
   to {
     opacity: 1;
@@ -388,39 +467,82 @@ html.vt-nav[data-vt-photo-gpu='old']::view-transition-old(vt-photo) {
   }
 }
 
-/* Simultaneous overlapping single-track GPU cross-fades prevent blank-frame flashes and sub-pixel creep */
-html.vt-nav[data-vt-dir='forward']::view-transition-old(root),
+/* Same-path query filters: calm vertical micro-settle */
+@keyframes vt-filter-old {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0);
+  }
+}
+
+@keyframes vt-filter-new {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Simultaneous overlapping single-track GPU cross-fades prevent blank-frame flashes */
+html.vt-nav[data-vt-dir='forward']::view-transition-old(root) {
+  z-index: 1;
+  transform-origin: center 32%;
+  animation: vt-depth-push-old 0.21s var(--ease-out-expo) both;
+}
+
+html.vt-nav[data-vt-dir='forward']::view-transition-new(root) {
+  z-index: 10;
+  transform-origin: center 32%;
+  animation: vt-depth-push-new 0.3s var(--ease-spring) both;
+}
+
+html.vt-nav[data-vt-dir='back']::view-transition-old(root) {
+  z-index: 1;
+  transform-origin: center 32%;
+  animation: vt-depth-pop-old 0.2s var(--ease-out-expo) both;
+}
+
+html.vt-nav[data-vt-dir='back']::view-transition-new(root) {
+  z-index: 10;
+  transform-origin: center 32%;
+  animation: vt-depth-pop-new 0.29s var(--ease-spring) both;
+}
+
 html.vt-nav[data-vt-dir='tab-right']::view-transition-old(root) {
   z-index: 1;
-  animation: vt-push-old 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: vt-tab-right-old 0.19s var(--ease-out-expo) both;
 }
 
-html.vt-nav[data-vt-dir='forward']::view-transition-new(root),
 html.vt-nav[data-vt-dir='tab-right']::view-transition-new(root) {
   z-index: 10;
-  animation: vt-push-new 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: vt-tab-right-new 0.28s var(--ease-spring) both;
 }
 
-html.vt-nav[data-vt-dir='back']::view-transition-old(root),
 html.vt-nav[data-vt-dir='tab-left']::view-transition-old(root) {
   z-index: 1;
-  animation: vt-pop-old 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: vt-tab-left-old 0.19s var(--ease-out-expo) both;
 }
 
-html.vt-nav[data-vt-dir='back']::view-transition-new(root),
 html.vt-nav[data-vt-dir='tab-left']::view-transition-new(root) {
   z-index: 10;
-  animation: vt-pop-new 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: vt-tab-left-new 0.28s var(--ease-spring) both;
 }
 
 html.vt-nav[data-vt-dir='filter']::view-transition-old(root) {
   z-index: 1;
-  animation: vt-fade-out 0.15s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: vt-filter-old 0.17s var(--ease-out-expo) both;
 }
 
 html.vt-nav[data-vt-dir='filter']::view-transition-new(root) {
   z-index: 10;
-  animation: vt-fade-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: vt-filter-new 0.24s var(--ease-spring) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -459,12 +581,45 @@ html.vt-nav[data-vt-dir='filter']::view-transition-new(root) {
 /* Transitions */
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.2s ease;
+  transition: opacity 0.2s var(--ease-out-expo);
 }
 
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
+}
+
+.chip-pop-enter-active {
+  transition:
+    opacity 0.22s var(--ease-out-expo),
+    transform 0.28s var(--ease-spring);
+}
+
+.chip-pop-leave-active {
+  transition:
+    opacity 0.12s var(--ease-out-expo),
+    transform 0.12s var(--ease-out-expo);
+}
+
+.chip-pop-enter-from,
+.chip-pop-leave-to {
+  opacity: 0;
+  transform: translate3d(0, -4px, 0);
+}
+
+/* During a route/filter View Transition, avoid keeping leaving chips mounted or
+ * snapshotting entering chips at opacity 0 so the View Transition animates the
+ * final layout in one cohesive pass without post-transition jumps. */
+html.vt-nav .chip-pop-enter-active,
+html.vt-nav .chip-pop-leave-active {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip-pop-enter-active,
+  .chip-pop-leave-active {
+    transition: none;
+  }
 }
 
 /* Note spoiler & compact body layout */
@@ -473,11 +628,13 @@ html.vt-nav[data-vt-dir='filter']::view-transition-new(root) {
   color: transparent;
   border-radius: 3px;
   padding: 0 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
   cursor: pointer;
   user-select: none;
   transition:
-    color 0.2s ease,
-    background-color 0.2s ease;
+    color 0.26s var(--ease-out-expo),
+    background-color 0.26s var(--ease-out-expo);
 }
 
 .note-spoiler.is-revealed,

@@ -6,6 +6,14 @@ import {
   isValidRectInViewport,
 } from '../src/logics/lightbox-flip'
 import {
+  computeDismissVisual,
+  emitArtDotsImpulse,
+  onArtDotsImpulse,
+  rubberBand,
+  rubberBandClamp,
+  shouldCommitSwipe,
+} from '../src/logics/motion'
+import {
   beginExclusiveTransition,
   clearActiveNoteThreadRkeys,
   consumeHintedNavigationDirection,
@@ -188,4 +196,57 @@ test('computeLightboxFlipKeyframes computes pure GPU transform for matching aspe
   assert.equal(isValidRectInViewport({ left: 0, top: 10, width: 100, height: 100 }, 390, 844), true)
   assert.equal(isValidRectInViewport({ left: 0, top: -120, width: 100, height: 100 }, 390, 844), false)
   assert.equal(isValidRectInViewport({ left: 0, top: 900, width: 100, height: 100 }, 390, 844), false)
+
+  // Swipe-to-dismiss handoff preserves shrunk startScale seamlessly
+  const dismissed = computeLightboxFlipKeyframes(
+    { left: 20, top: 80, width: 180, height: 120 },
+    { left: 15, top: 200, width: 360, height: 240 },
+    { startOffset: { x: 14, y: 120 }, startScale: 0.88 },
+  )
+  assert.ok(dismissed)
+  assert.equal(dismissed.toTransform, 'translate3d(14.00px, 120.00px, 0) scale(0.88000, 0.88000)')
+})
+
+test('motion physics helpers compute rubber-banding, dismiss visuals, flick commits, and ArtDots impulses', () => {
+  // Rubber-banding damps past-boundary offsets monotonically and symmetrically
+  assert.equal(rubberBand(0), 0)
+  const r100 = rubberBand(100, 320, 0.55)
+  const r300 = rubberBand(300, 320, 0.55)
+  assert.ok(r100 > 0 && r100 < 100)
+  assert.ok(r300 > r100 && r300 < 320)
+  assert.equal(rubberBand(-100, 320, 0.55), -r100)
+
+  assert.equal(rubberBandClamp(50, -100, 100), 50)
+  assert.ok(rubberBandClamp(160, -100, 100) > 100 && rubberBandClamp(160, -100, 100) < 160)
+  assert.ok(rubberBandClamp(-160, -100, 100) < -100 && rubberBandClamp(-160, -100, 100) > -160)
+
+  // Dismiss visual coupling shrinks image, fades backdrop, and clears controls early
+  const atRest = computeDismissVisual(0)
+  assert.equal(atRest.scale, 1)
+  assert.equal(atRest.backdropOpacity, 1)
+  assert.equal(atRest.controlsOpacity, 1)
+
+  const dragged = computeDismissVisual(180)
+  assert.ok(dragged.scale < 0.95 && dragged.scale > 0.82)
+  assert.ok(dragged.backdropOpacity < 0.8 && dragged.backdropOpacity > 0.28)
+  assert.equal(dragged.controlsOpacity, 0)
+
+  // Flick velocity commits short fast swipes, ignores opposite-direction velocity
+  assert.equal(shouldCommitSwipe(70, 0), true)
+  assert.equal(shouldCommitSwipe(30, 0.7), true)
+  assert.equal(shouldCommitSwipe(30, -0.7), false)
+  assert.equal(shouldCommitSwipe(10, 0.9), false)
+  assert.equal(shouldCommitSwipe(30, 0.2), false)
+
+  // Ambient impulse channel delivers and unsubscribes cleanly
+  const received: number[] = []
+  const off = onArtDotsImpulse((impulse) => {
+    if (typeof impulse.windX === 'number')
+      received.push(impulse.windX)
+  })
+  emitArtDotsImpulse({ windX: -22 })
+  emitArtDotsImpulse({ windX: 22 })
+  off()
+  emitArtDotsImpulse({ windX: -22 })
+  assert.deepEqual(received, [-22, 22])
 })

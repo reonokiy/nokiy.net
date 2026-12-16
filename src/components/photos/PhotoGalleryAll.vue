@@ -135,48 +135,50 @@ function clearFilters() {
 
 <template>
   <div class="max-w-prose mx-auto text-base">
-    <div
-      v-if="showToolbar"
-      data-markdown-ignore
-      role="toolbar"
-      aria-label="Filter photos"
-      class="mb-6 flex flex-wrap items-center gap-2 text-xs"
-    >
-      <button
-        v-if="selectedDate"
-        type="button"
-        :aria-pressed="true"
-        aria-label="Clear date filter"
-        class="inline-flex items-center gap-1 px-2 py-0.5 rounded border-0 transition cursor-pointer bg-zinc:15 text-[var(--fg-deeper)] op100 font-medium"
-        @click="clearDateFilter"
+    <Transition name="chip-pop">
+      <div
+        v-if="showToolbar"
+        data-markdown-ignore
+        role="toolbar"
+        aria-label="Filter photos"
+        class="mb-6 flex flex-wrap items-center gap-2 text-xs"
       >
-        <IconCalendar class="inline-block w-[1.05em] h-[1.05em] shrink-0" aria-hidden="true" />
-        <span>{{ formatDate(selectedDate, false) }}</span>
-        <IconClose class="inline-block w-[1.05em] h-[1.05em] shrink-0 opacity-65" aria-hidden="true" />
-      </button>
+        <button
+          v-if="selectedDate"
+          type="button"
+          :aria-pressed="true"
+          aria-label="Clear date filter"
+          class="inline-flex items-center gap-1 px-2 py-0.5 rounded border-0 transition-[opacity,background-color,transform] duration-150 active:scale-96 cursor-pointer bg-zinc:15 text-[var(--fg-deeper)] op100 font-medium"
+          @click="clearDateFilter"
+        >
+          <IconCalendar class="inline-block w-[1.05em] h-[1.05em] shrink-0" aria-hidden="true" />
+          <span>{{ formatDate(selectedDate, false) }}</span>
+          <IconClose class="inline-block w-[1.05em] h-[1.05em] shrink-0 opacity-65" aria-hidden="true" />
+        </button>
 
-      <button
-        v-if="selectedTag"
-        type="button"
-        :aria-pressed="true"
-        aria-label="Clear tag filter"
-        class="inline-flex items-center gap-1 px-2 py-0.5 rounded border-0 transition cursor-pointer bg-zinc:15 text-[var(--fg-deeper)] op100 font-medium"
-        @click="clearTagFilter"
-      >
-        <IconHashtag class="inline-block w-[1.05em] h-[1.05em] shrink-0" aria-hidden="true" />
-        <span>{{ selectedTag }}</span>
-        <IconClose class="inline-block w-[1.05em] h-[1.05em] shrink-0 opacity-65" aria-hidden="true" />
-      </button>
+        <button
+          v-if="selectedTag"
+          type="button"
+          :aria-pressed="true"
+          aria-label="Clear tag filter"
+          class="inline-flex items-center gap-1 px-2 py-0.5 rounded border-0 transition-[opacity,background-color,transform] duration-150 active:scale-96 cursor-pointer bg-zinc:15 text-[var(--fg-deeper)] op100 font-medium"
+          @click="clearTagFilter"
+        >
+          <IconHashtag class="inline-block w-[1.05em] h-[1.05em] shrink-0" aria-hidden="true" />
+          <span>{{ selectedTag }}</span>
+          <IconClose class="inline-block w-[1.05em] h-[1.05em] shrink-0 opacity-65" aria-hidden="true" />
+        </button>
 
-      <button
-        v-if="selectedDate && selectedTag"
-        type="button"
-        class="px-2 py-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 bg-transparent border-0 cursor-pointer transition-colors"
-        @click="clearFilters"
-      >
-        Clear filters
-      </button>
-    </div>
+        <button
+          v-if="selectedDate && selectedTag"
+          type="button"
+          class="px-2 py-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 bg-transparent border-0 cursor-pointer transition-colors"
+          @click="clearFilters"
+        >
+          Clear filters
+        </button>
+      </div>
+    </Transition>
 
     <PhotoGrid v-if="filteredPhotos.length" :photos="filteredPhotos" />
 

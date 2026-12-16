@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { CSSProperties } from 'vue'
 import type { CommentItem as CommentData } from '#shared/atproto'
 import type { AnonymousCommentSubmission } from './comments/useComments'
 import IconArrowUpRight from '~icons/ri/arrow-right-up-line'
@@ -46,10 +47,46 @@ const {
 })
 
 const composerAnchorRef = ref<HTMLElement>()
+const modeTabsRef = ref<HTMLElement>()
+const modeIndicatorLeft = shallowRef(0)
+const modeIndicatorWidth = shallowRef(0)
+const modeIndicatorVisible = shallowRef(false)
+const modeIndicatorAnimated = shallowRef(false)
 const composerRef = ref<{
   focusTextarea: () => void
   resetChallenge: () => void
 }>()
+
+const modeIndicatorStyle = computed<CSSProperties>(() => ({
+  width: `${modeIndicatorWidth.value}px`,
+  transform: `translate3d(${modeIndicatorLeft.value}px, 0, 0)`,
+  opacity: modeIndicatorVisible.value ? 1 : 0,
+}))
+
+function updateModeIndicator() {
+  const container = modeTabsRef.value
+  if (!container)
+    return
+  const active = container.querySelector<HTMLElement>('[aria-selected="true"]')
+  if (!active || active.offsetWidth <= 0) {
+    modeIndicatorVisible.value = false
+    return
+  }
+  modeIndicatorLeft.value = active.offsetLeft
+  modeIndicatorWidth.value = active.offsetWidth
+  modeIndicatorVisible.value = true
+}
+
+onMounted(() => {
+  updateModeIndicator()
+  requestAnimationFrame(() => {
+    modeIndicatorAnimated.value = true
+  })
+})
+
+watch(activeTab, () => {
+  updateModeIndicator()
+}, { flush: 'post' })
 
 async function handleSelectReply(comment: CommentData) {
   selectReply(comment)
@@ -94,7 +131,7 @@ async function handleBskySubmit(text: string) {
       </div>
 
       <div class="flex flex-wrap items-center gap-3">
-        <div role="tablist" aria-label="Comment mode" class="inline-flex items-center gap-3">
+        <div ref="modeTabsRef" role="tablist" aria-label="Comment mode" class="relative inline-flex items-center gap-3 pb-1">
           <button
             type="button"
             role="tab"
@@ -119,6 +156,12 @@ async function handleBskySubmit(text: string) {
           >
             Bluesky
           </button>
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute bottom-0 left-0 h-[1.5px] rounded-full bg-[var(--fg-deeper)]"
+            :class="modeIndicatorAnimated ? 'comment-tab-indicator-animated' : ''"
+            :style="modeIndicatorStyle"
+          />
         </div>
 
         <a
@@ -191,3 +234,18 @@ async function handleBskySubmit(text: string) {
     />
   </section>
 </template>
+
+<style scoped>
+.comment-tab-indicator-animated {
+  transition:
+    transform 0.3s var(--ease-spring),
+    width 0.3s var(--ease-spring),
+    opacity 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comment-tab-indicator-animated {
+    transition: none;
+  }
+}
+</style>

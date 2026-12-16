@@ -625,9 +625,15 @@ onUnmounted(() => {
           class="pt-8 photo-reveal"
           :class="showDetails ? 'is-revealed' : ''"
         >
-          <PhotoExifPanel :photo="activePhoto" :active="showDetails && !isNavTransitionActive" class="mb-5" />
+          <div class="photo-reveal-item" style="--reveal-delay: 0ms">
+            <PhotoExifPanel :photo="activePhoto" :active="showDetails && !isNavTransitionActive" class="mb-5" />
+          </div>
 
-          <div v-if="activePhoto.tags.length" class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-6 text-sm">
+          <div
+            v-if="activePhoto.tags.length"
+            class="photo-reveal-item flex flex-wrap items-center gap-x-3 gap-y-1 mb-6 text-sm"
+            style="--reveal-delay: 45ms"
+          >
             <NuxtLink
               v-for="tag in activePhoto.tags"
               :key="tag"
@@ -642,15 +648,16 @@ onUnmounted(() => {
           <div
             v-if="prevPhoto || nextPhoto"
             data-markdown-ignore
-            class="mt-5 flex items-center justify-between gap-4 text-sm print:hidden"
+            class="photo-reveal-item mt-5 flex items-center justify-between gap-4 text-sm print:hidden"
+            style="--reveal-delay: 80ms"
           >
             <NuxtLink
               v-if="prevPhoto"
               :to="getPhotoPath(prevPhoto)"
-              class="inline-flex items-center gap-1 text-[var(--fg)] op55 hover:op100 no-underline! border-b-0! transition-opacity"
+              class="group inline-flex items-center gap-1 text-[var(--fg)] op55 hover:op100 no-underline! border-b-0! transition-opacity"
               @click="hintNextNavigationDirection('tab-left')"
             >
-              <IconArrowLeft class="w-4 h-4 shrink-0" aria-hidden="true" />
+              <IconArrowLeft class="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:-translate-x-0.5" aria-hidden="true" />
               <span>Previous</span>
             </NuxtLink>
             <span v-else />
@@ -658,23 +665,25 @@ onUnmounted(() => {
             <NuxtLink
               v-if="nextPhoto"
               :to="getPhotoPath(nextPhoto)"
-              class="inline-flex items-center gap-1 text-[var(--fg)] op55 hover:op100 no-underline! border-b-0! transition-opacity ml-auto"
+              class="group inline-flex items-center gap-1 text-[var(--fg)] op55 hover:op100 no-underline! border-b-0! transition-opacity ml-auto"
               @click="hintNextNavigationDirection('tab-right')"
             >
               <span>Next</span>
-              <IconArrowRight class="w-4 h-4 shrink-0" aria-hidden="true" />
+              <IconArrowRight class="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
             </NuxtLink>
           </div>
 
-          <CommentSection
-            v-if="targetKey && !isNavTransitionActive"
-            :target-key="targetKey"
-            :bsky-post-uri="activePhoto.bskyPostUri"
-            :bsky-post-cid="activePhoto.bskyPostCid"
-            :expected-count="activePhoto.commentCount"
-          />
+          <div class="photo-reveal-item" style="--reveal-delay: 115ms">
+            <CommentSection
+              v-if="targetKey && !isNavTransitionActive"
+              :target-key="targetKey"
+              :bsky-post-uri="activePhoto.bskyPostUri"
+              :bsky-post-cid="activePhoto.bskyPostCid"
+              :expected-count="activePhoto.commentCount"
+            />
+          </div>
 
-          <div data-markdown-ignore class="mt-8 print:hidden">
+          <div data-markdown-ignore class="photo-reveal-item mt-8 print:hidden" style="--reveal-delay: 145ms">
             <BackLink to="/photos" label="Back to photos" />
           </div>
         </div>
@@ -699,8 +708,8 @@ onUnmounted(() => {
   transform: translate3d(0, 14px, 0);
   pointer-events: none;
   transition:
-    opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 0.34s var(--ease-out-expo),
+    transform 0.42s var(--ease-spring);
 }
 
 .photo-reveal.is-revealed,
@@ -710,8 +719,23 @@ onUnmounted(() => {
   pointer-events: auto;
 }
 
+.photo-reveal .photo-reveal-item {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  transition:
+    opacity 0.32s var(--ease-out-expo) var(--reveal-delay, 0ms),
+    transform 0.4s var(--ease-spring) var(--reveal-delay, 0ms);
+}
+
+.photo-reveal.is-revealed .photo-reveal-item,
+.photo-reveal:focus-within .photo-reveal-item {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
 @media (prefers-reduced-motion: reduce), print {
-  .photo-reveal {
+  .photo-reveal,
+  .photo-reveal .photo-reveal-item {
     opacity: 1;
     transform: none;
     pointer-events: auto;

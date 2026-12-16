@@ -2,6 +2,7 @@ import type { NoteDetail, PhotoItem } from '#shared/atproto'
 import type { RectLike } from '~/logics/lightbox-flip'
 import type { PersistentNavKind, ViewTransitionDirection } from '~/logics/view-transition'
 import { findCachedNoteDetail, prefetchCoreTabData, shouldSkipPrefetch } from '~/logics/cache'
+import { emitArtDotsImpulse, resolveSpringEasing } from '~/logics/motion'
 import {
   applyPendingScrollTarget,
   beginExclusiveTransition,
@@ -423,8 +424,8 @@ export default defineNuxtPlugin((nuxtApp) => {
               { transform: `translate3d(${newRect.left.toFixed(2)}px, ${newRect.top.toFixed(2)}px, 0) scale(1, 1)` },
             ],
             {
-              duration: 280,
-              easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
+              duration: 320,
+              easing: resolveSpringEasing('settle'),
               pseudoElement: '::view-transition-group(vt-photo)',
             },
           )
@@ -433,8 +434,14 @@ export default defineNuxtPlugin((nuxtApp) => {
       }
     }).catch(() => {})
     transition.finished.catch(() => {}).finally(() => {
-      if (activeNavId === nav.id && navId === nav.id)
+      if (activeNavId === nav.id && navId === nav.id) {
+        const dir = activeNavDir
         cleanup()
+        if (dir === 'tab-right' || dir === 'forward')
+          emitArtDotsImpulse({ windX: -22 })
+        else if (dir === 'tab-left' || dir === 'back')
+          emitArtDotsImpulse({ windX: 22 })
+      }
     })
 
     await nuxtApp.callHook('page:view-transition:start', transition)

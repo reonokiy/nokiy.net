@@ -151,6 +151,7 @@ function getGroupName(p: Post) {
       </div>
       <div
         class="post-list-entry slide-enter"
+        :class="idx >= 12 ? 'post-list-entry-deferred' : ''"
         :style="{
           '--enter-stage': idx,
           '--enter-step': '60ms',
@@ -216,8 +217,8 @@ function getGroupName(p: Post) {
 </template>
 
 <style scoped>
-.post-list-entry {
+.post-list-entry-deferred {
   content-visibility: auto;
-  contain-intrinsic-size: auto 56px;
+  contain-intrinsic-size: auto 72px;
 }
 </style>

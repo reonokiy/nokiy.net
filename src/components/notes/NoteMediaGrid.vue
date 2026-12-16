@@ -8,6 +8,7 @@ import IconAttachment from '~icons/ri/attachment-2'
 import IconClose from '~icons/ri/close-line'
 import { getPhotoPlaceholderStyle, hasPhotoSourceLoaded, withBlobImageParams } from '~/components/photos/helpers'
 import { isValidRectInViewport, prefersReducedMotion, runLightboxCloseFlip, runLightboxOpenFlip } from '~/logics/lightbox-flip'
+import { computeDismissVisual, resolveSpringEasing, shouldCommitSwipe } from '~/logics/motion'
 import { acquireDarkOverlay } from '~/logics/overlay-state'
 import { beginExclusiveTransition } from '~/logics/view-transition'
 
@@ -52,6 +53,11 @@ let lightboxDragY = 0
 let lightboxDragRafId: number | null = null
 let touchStartX = 0
 let touchStartY = 0
+let lastTouchX = 0
+let lastTouchY = 0
+let lastTouchTime = 0
+let touchVelocityX = 0
+let touchVelocityY = 0
 let trackingSwipe = false
 let touchSwipeAxis: 'none' | 'x' | 'y' = 'none'
 let touchStartOnBackdrop = false
@@ -269,10 +275,11 @@ async function closeLightbox() {
   root.classList.add('vt-viewer')
   root.dataset.vtViewer = 'close'
 
+  const dismiss = lightboxDragY !== 0 ? computeDismissVisual(lightboxDragY) : null
   const startOffset = { x: lightboxDragX, y: lightboxDragY }
-  const startBackdropOpacity = lightboxDragY !== 0
-    ? Math.max(0.45, 1 - Math.abs(lightboxDragY) / 420)
-    : 1
+  const startScale = dismiss ? dismiss.scale : 1
+  const startBackdropOpacity = dismiss ? dismiss.backdropOpacity : 1
+  const startControlsOpacity = dismiss ? dismiss.controlsOpacity : 1
   if (lightboxDragX !== 0 || lightboxDragY !== 0)
     resetLightboxDrag(false)
 
@@ -285,7 +292,9 @@ async function closeLightbox() {
         controlsEl: lightboxControlsRef.value,
         sourceRect,
         startOffset,
+        startScale,
         startBackdropOpacity,
+        startControlsOpacity,
       })
       activeLightboxFlip = anim
       await anim.finished
@@ -312,15 +321,25 @@ function stepLightbox(delta: number) {
 }
 
 function applyLightboxDragVisual(x: number, y: number, animate: boolean) {
+  const dismiss = y !== 0 ? computeDismissVisual(y) : null
+  const scale = dismiss ? dismiss.scale : 1
+  const springEasing = resolveSpringEasing('settle')
   const stage = lightboxStageRef.value
   if (stage) {
-    stage.style.transition = animate ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
-    stage.style.transform = x === 0 && y === 0 ? '' : `translate3d(${x}px, ${y}px, 0)`
+    stage.style.transition = animate ? `transform 320ms ${springEasing}` : 'none'
+    stage.style.transform = x === 0 && y === 0 && scale === 1
+      ? ''
+      : `translate3d(${x}px, ${y}px, 0) scale(${scale.toFixed(5)})`
   }
   const backdrop = lightboxBackdropRef.value
   if (backdrop) {
-    backdrop.style.transition = animate ? 'opacity 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
-    backdrop.style.opacity = y === 0 ? '' : Math.max(0.45, 1 - Math.abs(y) / 420).toFixed(3)
+    backdrop.style.transition = animate ? 'opacity 240ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
+    backdrop.style.opacity = dismiss ? dismiss.backdropOpacity.toFixed(3) : ''
+  }
+  const controls = lightboxControlsRef.value
+  if (controls) {
+    controls.style.transition = animate ? 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
+    controls.style.opacity = dismiss ? dismiss.controlsOpacity.toFixed(3) : ''
   }
 }
 
@@ -364,6 +383,11 @@ function onLightboxTouchStart(event: TouchEvent) {
     return
   touchStartX = event.touches[0]!.clientX
   touchStartY = event.touches[0]!.clientY
+  lastTouchX = touchStartX
+  lastTouchY = touchStartY
+  lastTouchTime = performance.now()
+  touchVelocityX = 0
+  touchVelocityY = 0
   trackingSwipe = true
   touchSwipeAxis = 'none'
   touchStartOnBackdrop = !(event.target instanceof Element && event.target.closest('.note-lightbox-frame'))
@@ -373,16 +397,26 @@ function onLightboxTouchMove(event: TouchEvent) {
   if (!trackingSwipe || event.touches.length !== 1)
     return
   const touch = event.touches[0]!
+  const now = performance.now()
+  const dt = now - lastTouchTime
+  if (dt > 0) {
+    touchVelocityX = touchVelocityX * 0.35 + ((touch.clientX - lastTouchX) / dt) * 0.65
+    touchVelocityY = touchVelocityY * 0.35 + ((touch.clientY - lastTouchY) / dt) * 0.65
+    lastTouchX = touch.clientX
+    lastTouchY = touch.clientY
+    lastTouchTime = now
+  }
+
   const dx = touch.clientX - touchStartX
   const dy = touch.clientY - touchStartY
   if (touchSwipeAxis === 'none' && Math.hypot(dx, dy) > 10) {
-    if (Math.abs(dy) > Math.abs(dx) * 1.2)
+    if (Math.abs(dy) > Math.abs(dx) * 1.15)
       touchSwipeAxis = 'y'
-    else if (Math.abs(dx) > Math.abs(dy) * 1.2)
+    else if (Math.abs(dx) > Math.abs(dy) * 1.15)
       touchSwipeAxis = 'x'
   }
   if (touchSwipeAxis === 'y') {
-    lightboxDragX = 0
+    lightboxDragX = dx * 0.45
     lightboxDragY = dy
     scheduleLightboxDragVisual()
   }
@@ -397,6 +431,7 @@ function onLightboxTouchEnd(event: TouchEvent) {
   if (!trackingSwipe)
     return
   trackingSwipe = false
+  const axis = touchSwipeAxis
   const wasBackdropTap = touchStartOnBackdrop
   touchSwipeAxis = 'none'
   touchStartOnBackdrop = false
@@ -408,12 +443,25 @@ function onLightboxTouchEnd(event: TouchEvent) {
   }
   const dx = touch.clientX - touchStartX
   const dy = touch.clientY - touchStartY
-  if (Math.abs(dy) > 56 && Math.abs(dy) > Math.abs(dx) * 1.3) {
+  const staleVelocity = performance.now() - lastTouchTime > 120
+  const vx = staleVelocity ? 0 : touchVelocityX
+  const vy = staleVelocity ? 0 : touchVelocityY
+
+  if (
+    axis === 'y'
+    && Math.abs(dy) > Math.abs(dx) * 1.1
+    && shouldCommitSwipe(dy, vy, { distanceThreshold: 64, velocityThreshold: 0.48, minFlickDistance: 22 })
+  ) {
     suppressNextLightboxClick = true
     cancelLightboxDragRaf()
     void closeLightbox()
   }
-  else if (images.value.length > 1 && Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+  else if (
+    axis === 'x'
+    && images.value.length > 1
+    && Math.abs(dx) > Math.abs(dy) * 1.2
+    && shouldCommitSwipe(dx, vx, { distanceThreshold: 56, velocityThreshold: 0.45, minFlickDistance: 20 })
+  ) {
     resetLightboxDrag(false)
     stepLightbox(dx > 0 ? -1 : 1)
   }
@@ -738,8 +786,8 @@ onMounted(() => {
   position: absolute;
   z-index: 1;
   transition:
-    opacity 0.15s cubic-bezier(0.25, 1, 0.5, 1),
-    transform 0.18s cubic-bezier(0.25, 1, 0.5, 1);
+    opacity 0.19s var(--ease-out-expo),
+    transform 0.22s var(--ease-out-expo);
 }
 
 .note-lightbox-next-enter-active,
@@ -747,28 +795,28 @@ onMounted(() => {
   position: relative;
   z-index: 2;
   transition:
-    opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 0.22s var(--ease-out-expo),
+    transform 0.3s var(--ease-spring);
 }
 
 .note-lightbox-next-leave-to {
   opacity: 0;
-  transform: translate3d(-14px, 0, 0);
+  transform: translate3d(-40px, 0, 0) scale(0.97);
 }
 
 .note-lightbox-next-enter-from {
   opacity: 0;
-  transform: translate3d(16px, 0, 0);
+  transform: translate3d(44px, 0, 0);
 }
 
 .note-lightbox-prev-leave-to {
   opacity: 0;
-  transform: translate3d(14px, 0, 0);
+  transform: translate3d(40px, 0, 0) scale(0.97);
 }
 
 .note-lightbox-prev-enter-from {
   opacity: 0;
-  transform: translate3d(-16px, 0, 0);
+  transform: translate3d(-44px, 0, 0);
 }
 
 @media (prefers-reduced-motion: reduce) {

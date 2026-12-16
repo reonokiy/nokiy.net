@@ -4,6 +4,7 @@ import type { SiteRuntimeConfig } from '#shared/atproto'
 import type { RectLike, RunningFlipAnimation } from '~/logics/lightbox-flip'
 import { getPayloadCachedData } from '~/logics/cache'
 import { isValidRectInViewport, prefersReducedMotion, runLightboxCloseFlip, runLightboxOpenFlip } from '~/logics/lightbox-flip'
+import { computeDismissVisual, resolveSpringEasing, shouldCommitSwipe } from '~/logics/motion'
 import { acquireDarkOverlay } from '~/logics/overlay-state'
 import { beginExclusiveTransition } from '~/logics/view-transition'
 
@@ -41,7 +42,11 @@ let releaseImageScope: (() => void) | null = null
 let releaseImageOverlay: (() => void) | null = null
 let imageTouchStartX = 0
 let imageTouchStartY = 0
+let imageLastTouchY = 0
+let imageLastTouchTime = 0
+let imageTouchVelocityY = 0
 let imageDragging = false
+let imageDragX = 0
 let imageDragY = 0
 let imageDragRafId: number | null = null
 let imageTrackingTouch = false
@@ -66,16 +71,26 @@ const imageFrameStyle = computed<CSSProperties | undefined>(() => {
   }
 })
 
-function applyImageDragVisual(y: number, animate: boolean) {
+function applyImageDragVisual(x: number, y: number, animate: boolean) {
+  const dismiss = y !== 0 ? computeDismissVisual(y) : null
+  const scale = dismiss ? dismiss.scale : 1
+  const springEasing = resolveSpringEasing('settle')
   const stage = imageStageRef.value
   const backdrop = imageBackdropRef.value
+  const caption = imageCaptionRef.value
   if (stage) {
-    stage.style.transition = animate ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
-    stage.style.transform = y === 0 ? '' : `translate3d(0, ${y}px, 0)`
+    stage.style.transition = animate ? `transform 320ms ${springEasing}` : 'none'
+    stage.style.transform = x === 0 && y === 0 && scale === 1
+      ? ''
+      : `translate3d(${x}px, ${y}px, 0) scale(${scale.toFixed(5)})`
   }
   if (backdrop) {
-    backdrop.style.transition = animate ? 'opacity 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
-    backdrop.style.opacity = y === 0 ? '' : Math.max(0.5, 1 - Math.abs(y) / 420).toFixed(3)
+    backdrop.style.transition = animate ? 'opacity 240ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
+    backdrop.style.opacity = dismiss ? dismiss.backdropOpacity.toFixed(3) : ''
+  }
+  if (caption) {
+    caption.style.transition = animate ? 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
+    caption.style.opacity = dismiss ? dismiss.controlsOpacity.toFixed(3) : ''
   }
 }
 
@@ -84,19 +99,20 @@ function scheduleImageDragVisual() {
     return
   imageDragRafId = requestAnimationFrame(() => {
     imageDragRafId = null
-    applyImageDragVisual(imageDragY, !imageDragging)
+    applyImageDragVisual(imageDragX, imageDragY, !imageDragging)
   })
 }
 
 function resetImageTouchState(animate = false) {
   imageTrackingTouch = false
   imageDragging = false
+  imageDragX = 0
   imageDragY = 0
   if (imageDragRafId !== null) {
     cancelAnimationFrame(imageDragRafId)
     imageDragRafId = null
   }
-  applyImageDragVisual(0, animate)
+  applyImageDragVisual(0, 0, animate)
 }
 
 function onImageDialogClick() {
@@ -112,17 +128,29 @@ function onImageTouchStart(event: TouchEvent) {
     return
   imageTouchStartX = event.touches[0]!.clientX
   imageTouchStartY = event.touches[0]!.clientY
+  imageLastTouchY = imageTouchStartY
+  imageLastTouchTime = performance.now()
+  imageTouchVelocityY = 0
   imageTrackingTouch = true
 }
 
 function onImageTouchMove(event: TouchEvent) {
   if (!imageTrackingTouch || event.touches.length !== 1)
     return
-  const dx = event.touches[0]!.clientX - imageTouchStartX
-  const dy = event.touches[0]!.clientY - imageTouchStartY
-  if (!imageDragging && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.2)
+  const touch = event.touches[0]!
+  const now = performance.now()
+  const dt = now - imageLastTouchTime
+  if (dt > 0) {
+    imageTouchVelocityY = imageTouchVelocityY * 0.35 + ((touch.clientY - imageLastTouchY) / dt) * 0.65
+    imageLastTouchY = touch.clientY
+    imageLastTouchTime = now
+  }
+  const dx = touch.clientX - imageTouchStartX
+  const dy = touch.clientY - imageTouchStartY
+  if (!imageDragging && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.15)
     imageDragging = true
   if (imageDragging) {
+    imageDragX = dx * 0.45
     imageDragY = dy
     scheduleImageDragVisual()
   }
@@ -139,7 +167,11 @@ function onImageTouchEnd(event: TouchEvent) {
   }
   const dx = touch.clientX - imageTouchStartX
   const dy = touch.clientY - imageTouchStartY
-  if (Math.abs(dy) > 56 && Math.abs(dy) > Math.abs(dx) * 1.3) {
+  const vy = performance.now() - imageLastTouchTime > 120 ? 0 : imageTouchVelocityY
+  if (
+    Math.abs(dy) > Math.abs(dx) * 1.1
+    && shouldCommitSwipe(dy, vy, { distanceThreshold: 64, velocityThreshold: 0.48, minFlickDistance: 22 })
+  ) {
     imageSuppressNextClick = true
     imageDragging = false
     void closeImageModel()
@@ -280,11 +312,12 @@ async function closeImageModel() {
   root.classList.add('vt-viewer')
   root.dataset.vtViewer = 'close'
 
-  const startOffset = { x: 0, y: imageDragY }
-  const startBackdropOpacity = imageDragY !== 0
-    ? Math.max(0.5, 1 - Math.abs(imageDragY) / 420)
-    : 1
-  if (imageDragY !== 0)
+  const dismiss = imageDragY !== 0 ? computeDismissVisual(imageDragY) : null
+  const startOffset = { x: imageDragX, y: imageDragY }
+  const startScale = dismiss ? dismiss.scale : 1
+  const startBackdropOpacity = dismiss ? dismiss.backdropOpacity : 1
+  const startControlsOpacity = dismiss ? dismiss.controlsOpacity : 1
+  if (imageDragX !== 0 || imageDragY !== 0)
     resetImageTouchState(false)
 
   try {
@@ -296,7 +329,9 @@ async function closeImageModel() {
         controlsEl: imageCaptionRef.value,
         sourceRect,
         startOffset,
+        startScale,
         startBackdropOpacity,
+        startControlsOpacity,
       })
       activeImageFlip = anim
       await anim.finished

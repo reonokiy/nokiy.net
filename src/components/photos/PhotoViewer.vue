@@ -8,6 +8,13 @@ import IconArrowRight from '~icons/ri/arrow-right-s-line'
 import IconClose from '~icons/ri/close-line'
 import { useImageFormatSupport } from '~/logics/image-support'
 import { runLightboxCloseFlip, runLightboxOpenFlip } from '~/logics/lightbox-flip'
+import {
+  computeDismissVisual,
+  resolveSpringEasing,
+  rubberBand,
+  rubberBandClamp,
+  shouldCommitSwipe,
+} from '~/logics/motion'
 import { acquireDarkOverlay } from '~/logics/overlay-state'
 import {
   extractBlobFormatFromUrl,
@@ -109,6 +116,11 @@ let gestureStartX = 0
 let gestureStartY = 0
 let gestureStartTx = 0
 let gestureStartTy = 0
+let lastPointerX = 0
+let lastPointerY = 0
+let lastPointerTime = 0
+let velocityX = 0
+let velocityY = 0
 let liveScale = 1
 let liveTx = 0
 let liveTy = 0
@@ -128,20 +140,32 @@ const hasPrevious = computed(() => props.currentIndex > 0)
 const hasNext = computed(() => props.currentIndex < props.photos.length - 1)
 
 function applyGestureVisual(nextTx: number, nextTy: number, nextScale: number, animate: boolean) {
+  const isVerticalDismiss = nextScale <= 1.02 && nextTy !== 0
+  const dismiss = isVerticalDismiss ? computeDismissVisual(nextTy) : null
+  const effectiveScale = dismiss ? dismiss.scale : nextScale
+  const springEasing = resolveSpringEasing('settle')
+
   const el = stageTransformRef.value
   if (el) {
-    el.style.transition = animate ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
-    el.style.transform = nextScale === 1 && nextTx === 0 && nextTy === 0
+    el.style.transition = animate ? `transform 320ms ${springEasing}` : 'none'
+    el.style.transform = effectiveScale === 1 && nextTx === 0 && nextTy === 0
       ? ''
-      : `translate3d(${nextTx}px, ${nextTy}px, 0) scale(${nextScale})`
+      : `translate3d(${nextTx}px, ${nextTy}px, 0) scale(${effectiveScale.toFixed(5)})`
   }
   const backdrop = backdropRef.value
   if (backdrop) {
-    const showBackdropFade = nextScale <= 1.02 && nextTy !== 0
-    backdrop.style.transition = animate ? 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
-    backdrop.style.opacity = showBackdropFade
-      ? Math.max(0.45, 1 - Math.abs(nextTy) / 420).toFixed(3)
-      : ''
+    backdrop.style.transition = animate ? 'opacity 240ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
+    backdrop.style.opacity = dismiss ? dismiss.backdropOpacity.toFixed(3) : ''
+  }
+  const controls = controlsRef.value
+  if (controls) {
+    controls.style.transition = animate ? 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
+    controls.style.opacity = dismiss ? dismiss.controlsOpacity.toFixed(3) : ''
+  }
+  const filmstrip = filmstripWrapRef.value
+  if (filmstrip) {
+    filmstrip.style.transition = animate ? 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
+    filmstrip.style.opacity = dismiss ? dismiss.controlsOpacity.toFixed(3) : ''
   }
 }
 
@@ -422,6 +446,11 @@ function onStagePointerDown(event: PointerEvent) {
   if (activePointers.size === 1) {
     gestureStartX = event.clientX
     gestureStartY = event.clientY
+    lastPointerX = event.clientX
+    lastPointerY = event.clientY
+    lastPointerTime = performance.now()
+    velocityX = 0
+    velocityY = 0
     gestureStartTx = liveTx
     gestureStartTy = liveTy
     swipeAxis = 'none'
@@ -446,6 +475,18 @@ function onStagePointerMove(event: PointerEvent) {
   if (!activePointers.has(event.pointerId))
     return
   activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+
+  const now = performance.now()
+  const dt = now - lastPointerTime
+  if (dt > 0) {
+    const instVx = (event.clientX - lastPointerX) / dt
+    const instVy = (event.clientY - lastPointerY) / dt
+    velocityX = velocityX * 0.35 + instVx * 0.65
+    velocityY = velocityY * 0.35 + instVy * 0.65
+    lastPointerX = event.clientX
+    lastPointerY = event.clientY
+    lastPointerTime = now
+  }
 
   if (gestureMode === 'pinch' && activePointers.size >= 2 && pinchStartDistance > 0) {
     hasDragged = true
@@ -478,9 +519,9 @@ function onStagePointerMove(event: PointerEvent) {
     const dy = event.clientY - gestureStartY
     if (Math.hypot(dx, dy) > 5)
       hasDragged = true
-    const clamped = clampPan(gestureStartTx + dx, gestureStartTy + dy, liveScale, cachedStageRect)
-    liveTx = clamped.x
-    liveTy = clamped.y
+    const { maxX, maxY } = getRenderedBounds(liveScale, cachedStageRect)
+    liveTx = rubberBandClamp(gestureStartTx + dx, -maxX, maxX)
+    liveTy = rubberBandClamp(gestureStartTy + dy, -maxY, maxY)
     scheduleGestureVisual()
     return
   }
@@ -489,12 +530,12 @@ function onStagePointerMove(event: PointerEvent) {
     const dx = event.clientX - gestureStartX
     const dy = event.clientY - gestureStartY
     if (swipeAxis === 'none' && Math.hypot(dx, dy) > 10) {
-      if (Math.abs(dy) > Math.abs(dx) * 1.2) {
+      if (Math.abs(dy) > Math.abs(dx) * 1.15) {
         swipeAxis = 'y'
         hasDragged = true
         isInteracting.value = true
       }
-      else if (Math.abs(dx) > Math.abs(dy) * 1.2) {
+      else if (Math.abs(dx) > Math.abs(dy) * 1.15) {
         swipeAxis = 'x'
         if (props.photos.length > 1) {
           hasDragged = true
@@ -503,13 +544,13 @@ function onStagePointerMove(event: PointerEvent) {
       }
     }
     if (swipeAxis === 'y') {
-      liveTx = 0
+      liveTx = dx * 0.45
       liveTy = dy
       scheduleGestureVisual()
     }
     else if (swipeAxis === 'x' && props.photos.length > 1) {
       const resisted = (dx > 0 && !hasPrevious.value) || (dx < 0 && !hasNext.value)
-      liveTx = resisted ? dx * 0.3 : dx
+      liveTx = resisted ? rubberBand(dx, 240, 0.42) : dx
       liveTy = 0
       scheduleGestureVisual()
     }
@@ -525,12 +566,25 @@ function onStagePointerEnd(event: PointerEvent) {
   if (gestureMode === 'swipe' && prev && !isZoomed.value) {
     const dx = event.clientX - gestureStartX
     const dy = event.clientY - gestureStartY
-    if (Math.abs(dy) > 56 && Math.abs(dy) > Math.abs(dx) * 1.3) {
+    const staleVelocity = performance.now() - lastPointerTime > 120
+    const vx = staleVelocity ? 0 : velocityX
+    const vy = staleVelocity ? 0 : velocityY
+
+    if (
+      swipeAxis === 'y'
+      && Math.abs(dy) > Math.abs(dx) * 1.1
+      && shouldCommitSwipe(dy, vy, { distanceThreshold: 64, velocityThreshold: 0.48, minFlickDistance: 22 })
+    ) {
       hasDragged = true
       suppressNextClick = true
       shouldClose = true
     }
-    else if (props.photos.length > 1 && Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+    else if (
+      swipeAxis === 'x'
+      && props.photos.length > 1
+      && Math.abs(dx) > Math.abs(dy) * 1.2
+      && shouldCommitSwipe(dx, vx, { distanceThreshold: 56, velocityThreshold: 0.45, minFlickDistance: 20 })
+    ) {
       hasDragged = true
       if (dx > 0 && hasPrevious.value) {
         stepped = true
@@ -557,9 +611,11 @@ function onStagePointerEnd(event: PointerEvent) {
 
   if (activePointers.size === 0) {
     cancelGestureRaf()
+    const stageRectSnapshot = cachedStageRect
     cachedStageRect = null
     const wasPinch = gestureMode === 'pinch'
     const wasSwipe = gestureMode === 'swipe'
+    const wasPan = gestureMode === 'pan'
     gestureMode = 'none'
     swipeAxis = 'none'
     pointerDownOnBackdrop = false
@@ -571,6 +627,16 @@ function onStagePointerEnd(event: PointerEvent) {
       tx.value = 0
       ty.value = 0
       applyGestureVisual(0, 0, liveScale, true)
+    }
+    else if (wasPan && !shouldClose && !stepped) {
+      const clamped = clampPan(liveTx, liveTy, liveScale, stageRectSnapshot)
+      const needsBounce = Math.abs(clamped.x - liveTx) > 0.5 || Math.abs(clamped.y - liveTy) > 0.5
+      liveTx = clamped.x
+      liveTy = clamped.y
+      scale.value = liveScale
+      tx.value = liveTx
+      ty.value = liveTy
+      applyGestureVisual(liveTx, liveTy, liveScale, needsBounce)
     }
     else if (!shouldClose && !stepped) {
       scale.value = liveScale
@@ -708,10 +774,12 @@ async function playCloseFlip(sourceRect?: RectLike | null): Promise<void> {
   const frameEl = frameRef.value
   if (!frameEl)
     return
+  const isDragDismiss = !isZoomed.value && liveTy !== 0
+  const dismiss = isDragDismiss ? computeDismissVisual(liveTy) : null
   const startOffset = isZoomed.value ? { x: 0, y: 0 } : { x: liveTx, y: liveTy }
-  const startBackdropOpacity = !isZoomed.value && liveTy !== 0
-    ? Math.max(0.45, 1 - Math.abs(liveTy) / 420)
-    : 1
+  const startScale = dismiss ? dismiss.scale : 1
+  const startBackdropOpacity = dismiss ? dismiss.backdropOpacity : 1
+  const startControlsOpacity = dismiss ? dismiss.controlsOpacity : 1
   if (!isZoomed.value && (liveTx !== 0 || liveTy !== 0)) {
     liveTx = 0
     liveTy = 0
@@ -726,7 +794,9 @@ async function playCloseFlip(sourceRect?: RectLike | null): Promise<void> {
     filmstripEl: filmstripWrapRef.value,
     sourceRect: isZoomed.value ? null : sourceRect,
     startOffset,
+    startScale,
     startBackdropOpacity,
+    startControlsOpacity,
   })
   activeFlipAnimation = anim
   await anim.finished
@@ -1037,8 +1107,8 @@ onUnmounted(() => {
   position: absolute;
   z-index: 1;
   transition:
-    opacity 0.15s cubic-bezier(0.25, 1, 0.5, 1),
-    transform 0.18s cubic-bezier(0.25, 1, 0.5, 1);
+    opacity 0.19s var(--ease-out-expo),
+    transform 0.22s var(--ease-out-expo);
 }
 
 .viewer-slide-next-enter-active,
@@ -1046,39 +1116,39 @@ onUnmounted(() => {
   position: relative;
   z-index: 2;
   transition:
-    opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 0.22s var(--ease-out-expo),
+    transform 0.3s var(--ease-spring);
 }
 
 .viewer-slide-next-leave-to {
   opacity: 0;
-  transform: translate3d(-14px, 0, 0);
+  transform: translate3d(-40px, 0, 0) scale(0.97);
 }
 
 .viewer-slide-next-enter-from {
   opacity: 0;
-  transform: translate3d(16px, 0, 0);
+  transform: translate3d(44px, 0, 0);
 }
 
 .viewer-slide-prev-leave-to {
   opacity: 0;
-  transform: translate3d(14px, 0, 0);
+  transform: translate3d(40px, 0, 0) scale(0.97);
 }
 
 .viewer-slide-prev-enter-from {
   opacity: 0;
-  transform: translate3d(-16px, 0, 0);
+  transform: translate3d(-44px, 0, 0);
 }
 
 .viewer-filmstrip-in-enter-active {
   transition:
-    opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 0.22s var(--ease-out-expo),
+    transform 0.3s var(--ease-spring);
 }
 
 .viewer-filmstrip-in-enter-from {
   opacity: 0;
-  transform: translate3d(0, 10px, 0);
+  transform: translate3d(0, 14px, 0);
 }
 
 @media (prefers-reduced-motion: reduce) {

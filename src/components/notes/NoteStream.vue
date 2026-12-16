@@ -128,21 +128,23 @@ function isSameDay(a?: string, b?: string) {
 
 <template>
   <section class="note-stream">
-    <div
-      v-if="activeTag"
-      class="mb-6 flex items-center gap-2 text-xs"
-    >
-      <button
-        type="button"
-        aria-label="Clear tag filter"
-        class="inline-flex items-center gap-1 px-2 py-0.5 rounded border-0 transition cursor-pointer bg-zinc:15 text-[var(--fg-deeper)] op100 font-medium"
-        @click="selectTag(undefined)"
+    <Transition name="chip-pop">
+      <div
+        v-if="activeTag"
+        class="mb-6 flex items-center gap-2 text-xs"
       >
-        <IconHashtag class="inline-block w-[1.05em] h-[1.05em] shrink-0" aria-hidden="true" />
-        <span>{{ activeTag }}</span>
-        <IconClose class="inline-block w-[1.05em] h-[1.05em] shrink-0 opacity-65" aria-hidden="true" />
-      </button>
-    </div>
+        <button
+          type="button"
+          aria-label="Clear tag filter"
+          class="inline-flex items-center gap-1 px-2 py-0.5 rounded border-0 transition-[opacity,background-color,transform] duration-150 active:scale-96 cursor-pointer bg-zinc:15 text-[var(--fg-deeper)] op100 font-medium"
+          @click="selectTag(undefined)"
+        >
+          <IconHashtag class="inline-block w-[1.05em] h-[1.05em] shrink-0" aria-hidden="true" />
+          <span>{{ activeTag }}</span>
+          <IconClose class="inline-block w-[1.05em] h-[1.05em] shrink-0 opacity-65" aria-hidden="true" />
+        </button>
+      </div>
+    </Transition>
 
     <div v-if="error && !items.length" role="alert" class="py-8 text-sm text-red-600 dark:text-red-400 flex items-center gap-3">
       <IconAlert class="inline-block w-[1.15em] h-[1.15em] shrink-0" aria-hidden="true" />
@@ -176,11 +178,14 @@ function isSameDay(a?: string, b?: string) {
 
         <div
           class="note-stream-entry slide-enter"
-          :class="!isSameYear(item.createdAt, items[idx - 1]?.createdAt)
-            ? 'mt-1'
-            : isSameDay(item.createdAt, items[idx - 1]?.createdAt)
-              ? 'mt-6'
-              : 'mt-9'"
+          :class="[
+            idx >= 6 ? 'note-stream-entry-deferred' : '',
+            !isSameYear(item.createdAt, items[idx - 1]?.createdAt)
+              ? 'mt-1'
+              : isSameDay(item.createdAt, items[idx - 1]?.createdAt)
+                ? 'mt-6'
+                : 'mt-9',
+          ]"
           :style="{
             '--enter-stage': Math.min(idx, 12),
             '--enter-step': '60ms',
@@ -214,7 +219,7 @@ function isSameDay(a?: string, b?: string) {
 </template>
 
 <style scoped>
-.note-stream-entry {
+.note-stream-entry-deferred {
   content-visibility: auto;
   contain-intrinsic-size: auto 220px;
 }

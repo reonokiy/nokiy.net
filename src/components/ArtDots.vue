@@ -6,6 +6,7 @@ import {
   createPipelineLayout,
   Device,
 } from '@vgpu/core'
+import { onArtDotsImpulse } from '~/logics/motion'
 import { hasActiveDarkOverlay, onDarkOverlayChange } from '~/logics/overlay-state'
 import artDotsShader from './art-dots.wgsl'
 
@@ -32,6 +33,7 @@ let bindGroup: GPUBindGroup | null = null
 let shaderModule: ReturnType<Device['createShader']> | null = null
 let rootObserver: MutationObserver | null = null
 let removeOverlayListener: (() => void) | null = null
+let removeImpulseListener: (() => void) | null = null
 let motionMedia: MediaQueryList | null = null
 
 let viewportWidth = 0
@@ -47,7 +49,21 @@ let reducedMotion = false
 let lastFrameWallTime = 0
 let elapsedMs = 0
 
-const uniformData = new Float32Array(8)
+// Interactive subtle field state (pointer repulsion, click ripple, route-transition breeze).
+let pointerTargetX = -1000
+let pointerTargetY = -1000
+let pointerX = -1000
+let pointerY = -1000
+let pointerStrength = 0
+let pointerActive = false
+let pointerIdleTimer: ReturnType<typeof setTimeout> | null = null
+let rippleOriginX = -1000
+let rippleOriginY = -1000
+let rippleAge = -1
+let windVelocity = 0
+let windPhase = 0
+
+const uniformData = new Float32Array(16)
 
 function readRootFlags() {
   const root = document.documentElement
@@ -85,6 +101,7 @@ function renderOnce() {
     return
 
   const luma = isDark ? DARK_DOT_LUMA : LIGHT_DOT_LUMA
+  const windSway = Math.max(-5.5, Math.min(5.5, windVelocity * 0.14))
   uniformData[0] = viewportWidth
   uniformData[1] = viewportHeight
   uniformData[2] = elapsedMs / 10_000
@@ -93,6 +110,14 @@ function renderOnce() {
   uniformData[5] = luma
   uniformData[6] = luma
   uniformData[7] = gridCols
+  uniformData[8] = pointerX
+  uniformData[9] = pointerY
+  uniformData[10] = pointerStrength
+  uniformData[11] = windSway
+  uniformData[12] = rippleOriginX
+  uniformData[13] = rippleOriginY
+  uniformData[14] = rippleAge
+  uniformData[15] = windPhase
 
   uniformBuffer.write(uniformData)
 
@@ -120,6 +145,35 @@ function renderOnce() {
   device.gpu.queue.submit([encoder.finish()])
 }
 
+function stepInteractiveState(dtMs: number) {
+  const dtSec = dtMs / 1000
+  const pointerLerp = 1 - Math.exp(-dtSec * 14)
+  if (pointerActive) {
+    pointerX += (pointerTargetX - pointerX) * pointerLerp
+    pointerY += (pointerTargetY - pointerY) * pointerLerp
+    pointerStrength += (1 - pointerStrength) * (1 - Math.exp(-dtSec * 9))
+  }
+  else if (pointerStrength > 0.001) {
+    pointerStrength *= Math.exp(-dtSec * 5)
+    if (pointerStrength <= 0.001)
+      pointerStrength = 0
+  }
+
+  if (rippleAge >= 0) {
+    rippleAge += dtSec * 1.05
+    if (rippleAge >= 1)
+      rippleAge = -1
+  }
+
+  if (Math.abs(windVelocity) > 0.05) {
+    windPhase += windVelocity * dtSec * 1.4
+    windVelocity *= Math.exp(-dtSec * 4.2)
+  }
+  else {
+    windVelocity = 0
+  }
+}
+
 function tick(now: number) {
   rafId = null
   if (!canAnimate())
@@ -131,7 +185,9 @@ function tick(now: number) {
   const delta = now - lastFrameWallTime
   lastFrameWallTime = now
   if (delta > 0) {
-    elapsedMs += Math.min(delta, 50)
+    const clampedDelta = Math.min(delta, 50)
+    elapsedMs += clampedDelta
+    stepInteractiveState(clampedDelta)
     renderOnce()
   }
 
@@ -232,6 +288,40 @@ function onVisibilityChange() {
 function onMotionChange(event: MediaQueryListEvent) {
   reducedMotion = event.matches
   syncAnimationLoop(true)
+}
+
+function onPointerMove(event: PointerEvent) {
+  if (event.pointerType !== 'mouse' || reducedMotion || isOverlayOpen)
+    return
+  if (!pointerActive && pointerStrength < 0.05) {
+    pointerX = event.clientX
+    pointerY = event.clientY
+  }
+  pointerTargetX = event.clientX
+  pointerTargetY = event.clientY
+  pointerActive = true
+  if (pointerIdleTimer)
+    clearTimeout(pointerIdleTimer)
+  pointerIdleTimer = setTimeout(() => {
+    pointerIdleTimer = null
+    pointerActive = false
+  }, 900)
+}
+
+function onPointerLeave() {
+  pointerActive = false
+  if (pointerIdleTimer) {
+    clearTimeout(pointerIdleTimer)
+    pointerIdleTimer = null
+  }
+}
+
+function onPointerDown(event: PointerEvent) {
+  if (reducedMotion || isOverlayOpen)
+    return
+  rippleOriginX = event.clientX
+  rippleOriginY = event.clientY
+  rippleAge = 0
 }
 
 async function setup() {
@@ -391,8 +481,23 @@ async function setup() {
     syncAnimationLoop()
   })
 
+  removeImpulseListener = onArtDotsImpulse((impulse) => {
+    if (reducedMotion)
+      return
+    if (typeof impulse.windX === 'number')
+      windVelocity = Math.max(-40, Math.min(40, windVelocity + impulse.windX))
+    if (typeof impulse.rippleX === 'number' && typeof impulse.rippleY === 'number') {
+      rippleOriginX = impulse.rippleX
+      rippleOriginY = impulse.rippleY
+      rippleAge = 0
+    }
+  })
+
   window.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('resize', onResize, { passive: true })
+  window.addEventListener('pointermove', onPointerMove, { passive: true })
+  window.addEventListener('pointerdown', onPointerDown, { passive: true })
+  document.documentElement.addEventListener('pointerleave', onPointerLeave, { passive: true })
   document.addEventListener('visibilitychange', onVisibilityChange)
 
   syncAnimationLoop(true)
@@ -413,14 +518,23 @@ onUnmounted(() => {
     clearTimeout(resizeTimer)
     resizeTimer = null
   }
+  if (pointerIdleTimer) {
+    clearTimeout(pointerIdleTimer)
+    pointerIdleTimer = null
+  }
   rootObserver?.disconnect()
   rootObserver = null
   removeOverlayListener?.()
   removeOverlayListener = null
+  removeImpulseListener?.()
+  removeImpulseListener = null
   motionMedia?.removeEventListener('change', onMotionChange)
   motionMedia = null
   window.removeEventListener('scroll', onScroll)
   window.removeEventListener('resize', onResize)
+  window.removeEventListener('pointermove', onPointerMove)
+  window.removeEventListener('pointerdown', onPointerDown)
+  document.documentElement.removeEventListener('pointerleave', onPointerLeave)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   try {
     context?.unconfigure()
