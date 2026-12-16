@@ -68,6 +68,7 @@ watch(normalizedPath, async () => {
 
 <style scoped>
 .section-nav {
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
   -ms-overflow-style: none;
   -webkit-overflow-scrolling: touch;

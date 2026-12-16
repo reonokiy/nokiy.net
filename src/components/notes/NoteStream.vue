@@ -175,7 +175,7 @@ function isSameDay(a?: string, b?: string) {
         </div>
 
         <div
-          class="slide-enter"
+          class="note-stream-entry slide-enter"
           :class="!isSameYear(item.createdAt, items[idx - 1]?.createdAt)
             ? 'mt-1'
             : isSameDay(item.createdAt, items[idx - 1]?.createdAt)
@@ -212,3 +212,10 @@ function isSameDay(a?: string, b?: string) {
     </div>
   </section>
 </template>
+
+<style scoped>
+.note-stream-entry {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+</style>

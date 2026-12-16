@@ -15,7 +15,22 @@ function toTop() {
   })
 }
 
-const { y: scroll } = useWindowScroll()
+const showBackToTop = shallowRef(false)
+
+function updateScrollFlag() {
+  const next = window.scrollY > 300
+  if (showBackToTop.value !== next)
+    showBackToTop.value = next
+}
+
+onMounted(() => {
+  updateScrollFlag()
+  window.addEventListener('scroll', updateScrollFlag, { passive: true })
+})
+
+onUnmounted(() => {
+  window.removeEventListener('scroll', updateScrollFlag)
+})
 </script>
 
 <template>
@@ -61,7 +76,7 @@ const { y: scroll } = useWindowScroll()
     aria-label="Scroll to top"
     fixed right-3 bottom-3 w-10 h-10 hover:op100 rounded-full
     hover-bg-hex-8883 transition duration-300 z-100 print:hidden
-    :class="scroll > 300 ? 'op30' : 'op0! pointer-events-none'"
+    :class="showBackToTop ? 'op30' : 'op0! pointer-events-none'"
     @click="toTop()"
   >
     <IconArrowUp class="nav-icon" aria-hidden="true" />

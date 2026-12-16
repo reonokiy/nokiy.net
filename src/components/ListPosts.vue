@@ -150,7 +150,7 @@ function getGroupName(p: Post) {
         <span text-8em color-transparent absolute left--3rem top--2rem font-bold text-stroke-2 text-stroke-hex-aaa op10>{{ getGroupName(route) }}</span>
       </div>
       <div
-        class="slide-enter"
+        class="post-list-entry slide-enter"
         :style="{
           '--enter-stage': idx,
           '--enter-step': '60ms',
@@ -214,3 +214,10 @@ function getGroupName(p: Post) {
     </template>
   </ul>
 </template>
+
+<style scoped>
+.post-list-entry {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+</style>

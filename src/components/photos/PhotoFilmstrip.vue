@@ -15,7 +15,12 @@ const emit = defineEmits<{
 }>()
 
 const scrollContainerRef = ref<HTMLDivElement>()
+const loadedRkeys = ref<Record<string, boolean>>({})
 let resizeObserver: ResizeObserver | null = null
+
+function markLoaded(rkey: string) {
+  loadedRkeys.value[rkey] = true
+}
 
 async function scrollToActiveThumbnail() {
   if (!import.meta.client)
@@ -92,7 +97,7 @@ onUnmounted(() => {
         type="button"
         :aria-label="photo.caption || `Photo ${idx + 1}`"
         :aria-current="idx === currentIndex ? 'true' : undefined"
-        class="first:ml-auto last:mr-auto shrink-0 rounded-sm overflow-hidden relative transition-all duration-200 cursor-pointer border-0 p-0"
+        class="first:ml-auto last:mr-auto shrink-0 rounded-sm overflow-hidden relative transition-opacity duration-200 cursor-pointer border-0 p-0"
         :class="[
           tone === 'dark' ? 'w-10 h-10 sm:w-12 sm:h-12 bg-zinc-900' : 'w-10 h-10 sm:w-11 sm:h-11 bg-zinc-200/70 dark:bg-zinc-800/70',
           tone === 'dark'
@@ -102,7 +107,7 @@ onUnmounted(() => {
         @click="emit('select', idx)"
       >
         <div
-          v-if="photo.placeholder"
+          v-if="photo.placeholder && !loadedRkeys[photo.rkey]"
           aria-hidden="true"
           class="absolute pointer-events-none"
           :style="getPhotoPlaceholderStyle(photo, { compact: true })"
@@ -116,6 +121,8 @@ onUnmounted(() => {
           loading="lazy"
           decoding="async"
           img-class="no-preview absolute inset-0 w-full h-full object-cover m-0!"
+          @load="markLoaded(photo.rkey)"
+          @error="markLoaded(photo.rkey)"
         />
       </button>
     </div>
@@ -124,6 +131,7 @@ onUnmounted(() => {
 
 <style scoped>
 .filmstrip-scroll {
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }

@@ -1,3 +1,4 @@
+import { wgslVitePlugin } from '@vgpu/wgsl/loader-vite'
 import matter from 'gray-matter'
 import Icons from 'unplugin-icons/vite'
 import SVG from 'vite-svg-loader'
@@ -132,7 +133,7 @@ export default defineNuxtConfig({
     '/oauth/**': { headers: { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' } },
   },
   vite: {
-    plugins: [MermaidPlugin(), Icons(), SVG({ svgo: false, defaultImport: 'url' })],
+    plugins: [wgslVitePlugin({ minify: true }), MermaidPlugin(), Icons(), SVG({ svgo: false, defaultImport: 'url' })],
   },
   nitro: {
     preset: 'node-server',

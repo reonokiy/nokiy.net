@@ -1,120 +1,423 @@
 <script setup lang="ts">
-import type { Texture } from 'pixi.js'
-import { Application, Graphics, Particle, ParticleContainer } from 'pixi.js'
-import { createNoise3D } from 'simplex-noise'
+import {
+  bind,
+  createBindGroup,
+  createBindGroupLayout,
+  createPipelineLayout,
+  Device,
+} from '@vgpu/core'
+import { hasActiveDarkOverlay, onDarkOverlayChange } from '~/logics/overlay-state'
+import artDotsShader from './art-dots.wgsl'
 
-const el = useTemplateRef('el')
+const MAX_DPR = 1.5
+const FRAME_INTERVAL_MS = 1000 / 30
+const SCROLL_RESUME_DELAY_MS = 140
+const RESIZE_DEBOUNCE_MS = 180
+const SAFARI_URL_BAR_DELTA_PX = 140
+const LIGHT_DOT_LUMA = 0.8
+const DARK_DOT_LUMA = 0.2
 
-let w = window.innerWidth
-let h = window.innerHeight
+const canvasRef = useTemplateRef<HTMLCanvasElement>('canvas')
 
-const SCALE = 200
-const LENGTH = 5
-const SPACING = 15
+let disposed = false
+let rafId: number | null = null
+let singleFrameRafId: number | null = null
+let scrollTimer: ReturnType<typeof setTimeout> | null = null
+let resizeTimer: ReturnType<typeof setTimeout> | null = null
+let device: Device | null = null
+let context: GPUCanvasContext | null = null
+let pipeline: GPURenderPipeline | null = null
+let uniformBuffer: ReturnType<Device['createBuffer']> | null = null
+let bindGroup: GPUBindGroup | null = null
+let shaderModule: ReturnType<Device['createShader']> | null = null
+let rootObserver: MutationObserver | null = null
+let removeOverlayListener: (() => void) | null = null
+let motionMedia: MediaQueryList | null = null
 
-const noise3d = createNoise3D()
+let viewportWidth = 0
+let viewportHeight = 0
+let currentDpr = 1
+let isDark = false
+let isTransitioning = false
+let isOverlayOpen = false
+let isScrolling = false
+let reducedMotion = false
+let lastFrameWallTime = 0
+let elapsedMs = 0
 
-const existingPoints = new Set<string>()
-const points: { x: number, y: number, opacity: number, particle: Particle }[] = []
+const uniformData = new Float32Array(8)
 
-function getForceOnPoint(x: number, y: number, z: number) {
-  return (noise3d(x / SCALE, y / SCALE, z) - 0.5) * 2 * Math.PI
+function readRootFlags() {
+  const root = document.documentElement
+  isDark = root.classList.contains('dark')
+  isTransitioning = root.classList.contains('vt-nav')
+    || root.classList.contains('vt-viewer')
+    || root.classList.contains('theme-transition')
 }
 
-const mountedScope = effectScope()
-
-function createDotTexture(app: Application) {
-  const g = new Graphics().circle(0, 0, 1).fill(0xCCCCCC)
-  return app.renderer.generateTexture(g)
+function canAnimate(): boolean {
+  return !disposed
+    && Boolean(device && context && pipeline && uniformBuffer && bindGroup)
+    && !reducedMotion
+    && !document.hidden
+    && !isScrolling
+    && !isTransitioning
+    && !isOverlayOpen
 }
 
-function addPoints({ dotTexture, particleContainer }: { dotTexture: Texture, particleContainer: ParticleContainer }) {
-  for (let x = -SPACING / 2; x < w + SPACING; x += SPACING) {
-    for (let y = -SPACING / 2; y < h + SPACING; y += SPACING) {
-      const id = `${x}-${y}`
-      if (existingPoints.has(id))
-        continue
-      existingPoints.add(id)
-
-      const particle = new Particle(dotTexture)
-      particle.anchorX = 0.5
-      particle.anchorY = 0.5
-      particleContainer.addParticle(particle)
-
-      const opacity = Math.random() * 0.5 + 0.5
-      points.push({ x, y, opacity, particle })
-    }
+function stopLoop() {
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId)
+    rafId = null
+  }
+  if (singleFrameRafId !== null) {
+    cancelAnimationFrame(singleFrameRafId)
+    singleFrameRafId = null
   }
 }
 
-async function setup() {
-  if (el.value == null)
+function renderOnce() {
+  if (disposed || !device || !context || !pipeline || !uniformBuffer || !bindGroup)
     return
-  const app = new Application()
-  await app.init({
-    backgroundAlpha: 0,
-    // background: '#ffffff',
-    antialias: true,
-    resolution: window.devicePixelRatio,
-    // resizeTo: el.value,
-    eventMode: 'none',
-    autoDensity: true,
+  if (viewportWidth <= 0 || viewportHeight <= 0)
+    return
+
+  const luma = isDark ? DARK_DOT_LUMA : LIGHT_DOT_LUMA
+  uniformData[0] = viewportWidth
+  uniformData[1] = viewportHeight
+  uniformData[2] = elapsedMs / 10_000
+  uniformData[3] = currentDpr
+  uniformData[4] = luma
+  uniformData[5] = luma
+  uniformData[6] = luma
+  uniformData[7] = 0
+
+  uniformBuffer.write(uniformData)
+
+  let textureView: GPUTextureView
+  try {
+    textureView = context.getCurrentTexture().createView()
+  }
+  catch {
+    return
+  }
+
+  const encoder = device.gpu.createCommandEncoder({ label: 'art-dots-frame' })
+  const pass = encoder.beginRenderPass({
+    colorAttachments: [{
+      view: textureView,
+      clearValue: { r: 0, g: 0, b: 0, a: 0 },
+      loadOp: 'clear',
+      storeOp: 'store',
+    }],
   })
-  el.value.appendChild(app.canvas)
+  pass.setPipeline(pipeline)
+  pass.setBindGroup(0, bindGroup)
+  pass.draw(3)
+  pass.end()
+  device.gpu.queue.submit([encoder.finish()])
+}
 
-  await nextTick()
-  app.renderer.resize(window.innerWidth, window.innerHeight)
+function tick(now: number) {
+  rafId = null
+  if (!canAnimate())
+    return
 
-  const particleContainer = new ParticleContainer({ dynamicProperties: { position: true, alpha: true } })
-  app.stage.addChild(particleContainer)
+  if (lastFrameWallTime === 0)
+    lastFrameWallTime = now
 
-  const dotTexture = createDotTexture(app)
-  addPoints({ dotTexture, particleContainer })
+  const delta = now - lastFrameWallTime
+  if (delta >= FRAME_INTERVAL_MS) {
+    elapsedMs += Math.min(delta, 100)
+    lastFrameWallTime = now
+    renderOnce()
+  }
 
-  app.ticker.add(() => {
-    const t = Date.now() / 10000
+  rafId = requestAnimationFrame(tick)
+}
 
-    for (const p of points) {
-      const { x, y, opacity, particle } = p
-      const rad = getForceOnPoint(x, y, t)
-      const len = (noise3d(x / SCALE, y / SCALE, t * 2) + 0.5) * LENGTH
-      const nx = x + Math.cos(rad) * len
-      const ny = y + Math.sin(rad) * len
-
-      particle.x = nx
-      particle.y = ny
-      particle.alpha = (Math.abs(Math.cos(rad)) * 0.8 + 0.2) * opacity
-    }
-  })
-
-  mountedScope.run(() => {
-    useEventListener('resize', async () => {
-      w = window.innerWidth
-      h = window.innerHeight
-      app.renderer.resize(w, h)
-      addPoints({ dotTexture, particleContainer })
-    })
-    onScopeDispose(() => {
-      // For some reason this throws an error, maybe something wrong with pixi.js
-      try {
-        app?.destroy(true, { children: true, texture: true, textureSource: true })
-      }
-      catch (error) {
-        console.error(error)
-      }
-    })
+function scheduleSingleFrame() {
+  if (disposed || document.hidden || singleFrameRafId !== null)
+    return
+  singleFrameRafId = requestAnimationFrame(() => {
+    singleFrameRafId = null
+    renderOnce()
   })
 }
 
-onMounted(async () => {
-  await setup()
+function syncAnimationLoop(forceSingleFrame = false) {
+  if (forceSingleFrame && !disposed && !document.hidden)
+    scheduleSingleFrame()
+
+  if (canAnimate()) {
+    if (rafId === null) {
+      lastFrameWallTime = 0
+      rafId = requestAnimationFrame(tick)
+    }
+  }
+  else if (rafId !== null) {
+    cancelAnimationFrame(rafId)
+    rafId = null
+  }
+}
+
+function updateCanvasDimensions(force = false): boolean {
+  const canvas = canvasRef.value
+  if (!canvas || disposed)
+    return false
+
+  const nextWidth = Math.round(canvas.clientWidth || window.innerWidth)
+  const nextHeight = Math.round(canvas.clientHeight || window.innerHeight)
+  const nextDpr = Math.min(window.devicePixelRatio || 1, MAX_DPR)
+
+  if (!force && viewportWidth > 0) {
+    if (nextWidth === viewportWidth && nextHeight === viewportHeight && nextDpr === currentDpr)
+      return false
+    const widthUnchanged = nextWidth === viewportWidth && nextDpr === currentDpr
+    const heightDelta = Math.abs(nextHeight - viewportHeight)
+    // Ignore minor vertical-only resizes caused by mobile Safari URL bar expand/collapse during scroll.
+    if (widthUnchanged && heightDelta <= SAFARI_URL_BAR_DELTA_PX)
+      return false
+  }
+
+  viewportWidth = nextWidth
+  viewportHeight = nextHeight
+  currentDpr = nextDpr
+
+  const pixelWidth = Math.max(1, Math.round(viewportWidth * currentDpr))
+  const pixelHeight = Math.max(1, Math.round(viewportHeight * currentDpr))
+  if (canvas.width !== pixelWidth)
+    canvas.width = pixelWidth
+  if (canvas.height !== pixelHeight)
+    canvas.height = pixelHeight
+
+  return true
+}
+
+function resizeSurface(force = false) {
+  if (updateCanvasDimensions(force))
+    scheduleSingleFrame()
+}
+
+function onScroll() {
+  isScrolling = true
+  stopLoop()
+  if (scrollTimer)
+    clearTimeout(scrollTimer)
+  scrollTimer = setTimeout(() => {
+    scrollTimer = null
+    isScrolling = false
+    syncAnimationLoop()
+  }, SCROLL_RESUME_DELAY_MS)
+}
+
+function onResize() {
+  if (resizeTimer)
+    clearTimeout(resizeTimer)
+  resizeTimer = setTimeout(() => {
+    resizeTimer = null
+    resizeSurface(false)
+  }, RESIZE_DEBOUNCE_MS)
+}
+
+function onVisibilityChange() {
+  syncAnimationLoop(!document.hidden)
+}
+
+function onMotionChange(event: MediaQueryListEvent) {
+  reducedMotion = event.matches
+  syncAnimationLoop(true)
+}
+
+async function setup() {
+  const canvas = canvasRef.value
+  if (!canvas || typeof navigator === 'undefined' || !navigator.gpu)
+    return
+
+  let rawDevice: GPUDevice | null = null
+  let vgpuDevice: Device | null = null
+  let gpuContext: GPUCanvasContext | null = null
+  let compiledShader: ReturnType<Device['createShader']> | null = null
+  let uniforms: ReturnType<Device['createBuffer']> | null = null
+
+  try {
+    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'low-power' }).catch(() => null)
+    if (!adapter || disposed)
+      return
+
+    rawDevice = await adapter.requestDevice().catch(() => null)
+    if (!rawDevice || disposed)
+      return
+
+    gpuContext = canvas.getContext('webgpu')
+    if (!gpuContext) {
+      rawDevice.destroy()
+      return
+    }
+
+    const format = navigator.gpu.getPreferredCanvasFormat()
+    updateCanvasDimensions(true)
+    gpuContext.configure({
+      device: rawDevice,
+      format,
+      alphaMode: 'premultiplied',
+    })
+
+    vgpuDevice = new Device(rawDevice, adapter.info ?? null)
+    compiledShader = vgpuDevice.createShader(artDotsShader.wgsl)
+    uniforms = vgpuDevice.createBuffer({
+      size: uniformData.byteLength,
+      usage: ['uniform', 'copy_dst'],
+      label: 'art-dots-uniforms',
+    })
+
+    const bindGroupLayout = createBindGroupLayout(vgpuDevice, {
+      label: 'art-dots-bgl',
+      entries: [bind.uniform(0, ['fragment'])],
+    })
+    const pipelineLayout = createPipelineLayout(vgpuDevice, {
+      label: 'art-dots-pl',
+      bindGroups: [bindGroupLayout],
+    })
+    const group = createBindGroup(vgpuDevice, {
+      label: 'art-dots-bg',
+      layout: bindGroupLayout,
+      entries: [bind.resource(0, uniforms)],
+    })
+
+    const renderPipeline = rawDevice.createRenderPipeline({
+      label: 'art-dots-pipeline',
+      layout: pipelineLayout,
+      vertex: {
+        module: compiledShader.gpu,
+        entryPoint: 'vs_main',
+      },
+      fragment: {
+        module: compiledShader.gpu,
+        entryPoint: 'fs_main',
+        targets: [{ format }],
+      },
+      primitive: {
+        topology: 'triangle-list',
+      },
+    })
+
+    if (disposed) {
+      gpuContext.unconfigure()
+      uniforms.dispose()
+      compiledShader.dispose()
+      vgpuDevice.dispose()
+      return
+    }
+
+    device = vgpuDevice
+    context = gpuContext
+    shaderModule = compiledShader
+    uniformBuffer = uniforms
+    bindGroup = group
+    pipeline = renderPipeline
+  }
+  catch {
+    try {
+      gpuContext?.unconfigure()
+    }
+    catch {}
+    uniforms?.dispose()
+    compiledShader?.dispose()
+    try {
+      vgpuDevice?.dispose()
+    }
+    catch {
+      rawDevice?.destroy()
+    }
+    return
+  }
+
+  void rawDevice.lost.then(() => {
+    stopLoop()
+    device = null
+    context = null
+    pipeline = null
+    uniformBuffer = null
+    bindGroup = null
+    shaderModule = null
+  })
+
+  readRootFlags()
+  isOverlayOpen = hasActiveDarkOverlay()
+  motionMedia = window.matchMedia('(prefers-reduced-motion: reduce)')
+  reducedMotion = motionMedia.matches
+  motionMedia.addEventListener('change', onMotionChange)
+
+  rootObserver = new MutationObserver(() => {
+    const prevDark = isDark
+    readRootFlags()
+    syncAnimationLoop(prevDark !== isDark)
+  })
+  rootObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['class'],
+  })
+
+  removeOverlayListener = onDarkOverlayChange((open) => {
+    isOverlayOpen = open
+    syncAnimationLoop()
+  })
+
+  window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('resize', onResize, { passive: true })
+  document.addEventListener('visibilitychange', onVisibilityChange)
+
+  syncAnimationLoop(true)
+}
+
+onMounted(() => {
+  void setup()
 })
 
 onUnmounted(() => {
-  mountedScope.stop()
+  disposed = true
+  stopLoop()
+  if (scrollTimer) {
+    clearTimeout(scrollTimer)
+    scrollTimer = null
+  }
+  if (resizeTimer) {
+    clearTimeout(resizeTimer)
+    resizeTimer = null
+  }
+  rootObserver?.disconnect()
+  rootObserver = null
+  removeOverlayListener?.()
+  removeOverlayListener = null
+  motionMedia?.removeEventListener('change', onMotionChange)
+  motionMedia = null
+  window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('resize', onResize)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  try {
+    context?.unconfigure()
+  }
+  catch {}
+  uniformBuffer?.dispose()
+  shaderModule?.dispose()
+  try {
+    device?.dispose()
+  }
+  catch {}
+  context = null
+  uniformBuffer = null
+  shaderModule = null
+  bindGroup = null
+  pipeline = null
+  device = null
 })
 </script>
 
 <template>
-  <div ref="el" z--1 fixed size-screen left-0 right-0 top-0 bottom-0 pointer-events-none dark:invert />
+  <canvas
+    ref="canvas"
+    aria-hidden="true"
+    class="art-dots-canvas z--1 fixed inset-0 w-screen h-[100lvh] pointer-events-none"
+  />
 </template>

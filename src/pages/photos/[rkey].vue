@@ -77,6 +77,8 @@ const imageLoaded = ref(false)
 const heroFailed = ref(false)
 const previewLoaded = ref(false)
 const previewFailed = ref(false)
+const placeholderSettled = ref(false)
+let placeholderSettleTimer: ReturnType<typeof setTimeout> | null = null
 const clientSwitched = ref(false)
 const heroFrameRef = ref<HTMLElement>()
 const heroPreviewRef = ref<{ imgRef?: HTMLImageElement }>()
@@ -126,10 +128,21 @@ const isHeroRouteTarget = computed(() =>
   Boolean(activePhoto.value && isPhotoTarget('photo', activePhoto.value)),
 )
 
-const { y: scrollY } = useWindowScroll()
 const hasTitleHeader = computed(() => Boolean(activePhoto.value?.caption || bskyUrl.value))
-const showTitle = computed(() => scrollY.value >= 40)
-const showDetails = computed(() => scrollY.value >= (hasTitleHeader.value ? 160 : 40))
+const showTitle = shallowRef(false)
+const showDetails = shallowRef(false)
+
+function updateRevealThresholds() {
+  if (!import.meta.client)
+    return
+  const y = window.scrollY
+  const nextTitle = y >= 40
+  const nextDetails = y >= (hasTitleHeader.value ? 160 : 40)
+  if (showTitle.value !== nextTitle)
+    showTitle.value = nextTitle
+  if (showDetails.value !== nextDetails)
+    showDetails.value = nextDetails
+}
 
 const viewerPhotos = computed<PhotoItem[]>(() => {
   const current = activePhoto.value
@@ -351,20 +364,44 @@ useSeoMeta({
   ogUrl: () => `${siteOrigin.value}${route.path}`,
 })
 
+function resetPlaceholderSettle() {
+  if (placeholderSettleTimer) {
+    clearTimeout(placeholderSettleTimer)
+    placeholderSettleTimer = null
+  }
+  placeholderSettled.value = false
+}
+
+function schedulePlaceholderSettle() {
+  if (placeholderSettled.value || placeholderSettleTimer)
+    return
+  if (!import.meta.client) {
+    placeholderSettled.value = true
+    return
+  }
+  placeholderSettleTimer = setTimeout(() => {
+    placeholderSettleTimer = null
+    placeholderSettled.value = true
+  }, 320)
+}
+
 function handleHeroLoad() {
   imageLoaded.value = true
   heroFailed.value = false
+  schedulePlaceholderSettle()
 }
 
 function handleHeroError() {
   heroFailed.value = true
   if (!previewLoaded.value)
     imageLoaded.value = true
+  schedulePlaceholderSettle()
 }
 
 function handlePreviewLoad() {
   previewLoaded.value = true
   previewFailed.value = false
+  schedulePlaceholderSettle()
 }
 
 function handlePreviewError() {
@@ -380,6 +417,8 @@ function syncHeroImagesLoaded() {
     heroFailed.value = false
   if (previewLoaded.value)
     previewFailed.value = false
+  if (imageLoaded.value || previewLoaded.value)
+    schedulePlaceholderSettle()
 }
 
 function resolveCurrentLossyFormat(): LossyAdaptiveImageFormat | undefined {
@@ -413,8 +452,14 @@ function preloadAdjacentHeroImages() {
 }
 
 onMounted(() => {
+  updateRevealThresholds()
+  window.addEventListener('scroll', updateRevealThresholds, { passive: true })
   syncHeroImagesLoaded()
   preloadAdjacentHeroImages()
+})
+
+watch(hasTitleHeader, () => {
+  updateRevealThresholds()
 })
 
 watch(rkey, () => {
@@ -423,6 +468,7 @@ watch(rkey, () => {
   heroFailed.value = false
   previewLoaded.value = false
   previewFailed.value = false
+  resetPlaceholderSettle()
   if (viewerVtState.value === 'idle') {
     viewerOpen.value = false
     viewerRkey.value = null
@@ -434,6 +480,7 @@ watch(() => activePhoto.value?.rkey, () => {
   heroFailed.value = false
   previewLoaded.value = false
   previewFailed.value = false
+  resetPlaceholderSettle()
 })
 
 watch([rkey, () => activePhoto.value?.rkey], () => {
@@ -445,6 +492,8 @@ watch([prevPhoto, nextPhoto, supportsAvif, supportsWebp, preferredLossyFormat], 
 })
 
 onUnmounted(() => {
+  window.removeEventListener('scroll', updateRevealThresholds)
+  resetPlaceholderSettle()
   cleanupViewerTransition()
 })
 </script>
@@ -499,7 +548,7 @@ onUnmounted(() => {
             @click="openViewer"
           >
             <div
-              v-if="activePhoto.placeholder"
+              v-if="activePhoto.placeholder && !placeholderSettled"
               :key="`placeholder:${activePhoto.rkey}`"
               aria-hidden="true"
               class="absolute z-0 pointer-events-none transition-opacity duration-300"

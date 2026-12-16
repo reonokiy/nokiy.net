@@ -26,6 +26,7 @@ const thumbWidthPx = ref<number | null>(null)
 const isPlayingVideo = ref(false)
 
 let resizeObserver: ResizeObserver | null = null
+let desktopMedia: MediaQueryList | null = null
 let lastObservedCardWidth = 0
 let settleSteps = 0
 
@@ -102,20 +103,39 @@ watch(() => props.card.thumbUrl, () => {
   settleSteps = 0
 })
 
+function syncDesktopObserver() {
+  if (typeof window === 'undefined' || typeof ResizeObserver === 'undefined' || !cardRef.value)
+    return
+  const isDesktop = desktopMedia ? desktopMedia.matches : window.innerWidth >= 640
+  if (isDesktop) {
+    if (!resizeObserver) {
+      resizeObserver = new ResizeObserver(() => {
+        updateThumbWidth()
+      })
+      resizeObserver.observe(cardRef.value)
+    }
+    updateThumbWidth()
+  }
+  else {
+    resizeObserver?.disconnect()
+    resizeObserver = null
+  }
+}
+
 onMounted(() => {
+  desktopMedia = typeof window !== 'undefined' ? window.matchMedia('(min-width: 640px)') : null
+  desktopMedia?.addEventListener('change', syncDesktopObserver)
+
   const img = thumbPhotoRef.value?.imgRef
   if (img?.complete && img.naturalWidth > 0)
     handleImageLoad()
 
-  if (typeof ResizeObserver !== 'undefined' && cardRef.value) {
-    resizeObserver = new ResizeObserver(() => {
-      updateThumbWidth()
-    })
-    resizeObserver.observe(cardRef.value)
-  }
+  syncDesktopObserver()
 })
 
 onUnmounted(() => {
+  desktopMedia?.removeEventListener('change', syncDesktopObserver)
+  desktopMedia = null
   resizeObserver?.disconnect()
   resizeObserver = null
 })

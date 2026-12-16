@@ -1,6 +1,7 @@
+import { hasActiveDarkOverlay, onDarkOverlayChange } from '~/logics/overlay-state'
+
 const THEME_COLOR_DARK = '#050505'
 const THEME_COLOR_LIGHT = '#ffffff'
-const MODAL_DIALOG_SELECTOR = '[role="dialog"][aria-modal="true"]'
 
 function resolveThemeColor(): string {
   const root = document.documentElement
@@ -8,7 +9,7 @@ function resolveThemeColor(): string {
     return THEME_COLOR_DARK
   if (root.classList.contains('vt-viewer') && root.dataset.vtViewer !== 'close')
     return THEME_COLOR_DARK
-  if (document.body?.querySelector(MODAL_DIALOG_SELECTOR))
+  if (hasActiveDarkOverlay())
     return THEME_COLOR_DARK
   return THEME_COLOR_LIGHT
 }
@@ -58,7 +59,6 @@ function postSwInvalidation(rawPrefixes: unknown[]) {
 
 export default defineNuxtPlugin(() => {
   let lastAppliedColor: string | null = null
-  let bodySyncQueued = false
 
   function syncThemeColor() {
     const meta = getOrCreateDynamicThemeColorMeta()
@@ -72,16 +72,6 @@ export default defineNuxtPlugin(() => {
     }
   }
 
-  function scheduleBodyThemeSync() {
-    if (bodySyncQueued || document.documentElement.classList.contains('dark'))
-      return
-    bodySyncQueued = true
-    queueMicrotask(() => {
-      bodySyncQueued = false
-      syncThemeColor()
-    })
-  }
-
   syncThemeColor()
 
   if (typeof MutationObserver !== 'undefined') {
@@ -92,17 +82,11 @@ export default defineNuxtPlugin(() => {
       attributes: true,
       attributeFilter: ['class', 'data-vt-viewer'],
     })
-
-    if (document.body) {
-      const bodyObserver = new MutationObserver(() => {
-        scheduleBodyThemeSync()
-      })
-      bodyObserver.observe(document.body, {
-        childList: true,
-        subtree: true,
-      })
-    }
   }
+
+  onDarkOverlayChange(() => {
+    syncThemeColor()
+  })
 
   window.addEventListener('nokiy:sw-invalidate', (event) => {
     const detail = (event as CustomEvent<{ prefixes?: unknown } | unknown[]>).detail

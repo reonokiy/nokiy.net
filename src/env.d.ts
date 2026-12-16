@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 /// <reference types="unplugin-icons/types/vue" />
+/// <reference types="@webgpu/types" />
+/// <reference types="@vgpu/wgsl/wgsl-types" />
 
 declare module '*.vue' {
   import type { DefineComponent } from 'vue'

@@ -24,10 +24,28 @@ const { isPhotoTarget, photoHeroStyle } = useViewTransitionTarget()
 const { supportsAvif, supportsWebp } = useImageFormatSupport()
 const preferredLossyFormat = useState<LossyAdaptiveImageFormat | undefined>('adaptive-photo-lossy-format', () => undefined)
 const loadedRkeys = ref<Record<string, boolean>>({})
+const settledRkeys = ref<Record<string, boolean>>({})
+const settleTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
 function markLoaded(rkey: string) {
   loadedRkeys.value[rkey] = true
+  if (settledRkeys.value[rkey] || settleTimers.has(rkey))
+    return
+  if (!import.meta.client) {
+    settledRkeys.value[rkey] = true
+    return
+  }
+  settleTimers.set(rkey, setTimeout(() => {
+    settleTimers.delete(rkey)
+    settledRkeys.value[rkey] = true
+  }, 220))
 }
+
+onUnmounted(() => {
+  for (const timer of settleTimers.values())
+    clearTimeout(timer)
+  settleTimers.clear()
+})
 
 function prewarmPhotoHero(photo: PhotoItem) {
   if (!import.meta.client || shouldSkipPhotoPreload())
@@ -46,7 +64,7 @@ function prewarmPhotoHero(photo: PhotoItem) {
 </script>
 
 <template>
-  <div class="photos columns-1 sm:columns-2 gap-4 max-w-prose mx-auto">
+  <div class="photos block sm:columns-2 gap-4 max-w-prose mx-auto">
     <NuxtLink
       v-for="(photo, idx) in photos"
       :key="photo.rkey"
@@ -59,7 +77,7 @@ function prewarmPhotoHero(photo: PhotoItem) {
       @focus="prewarmPhotoHero(photo)"
     >
       <div
-        v-if="photo.placeholder"
+        v-if="photo.placeholder && !settledRkeys[photo.rkey]"
         aria-hidden="true"
         class="absolute z-0 pointer-events-none transition-opacity duration-200"
         :class="loadedRkeys[photo.rkey] ? 'opacity-0' : 'opacity-100'"
@@ -74,7 +92,7 @@ function prewarmPhotoHero(photo: PhotoItem) {
         :height="photo.height"
         :data-photo-index="idx"
         :loading="idx < 4 || isPhotoTarget('photo', photo) ? 'eager' : 'lazy'"
-        :decoding="idx < 4 || isPhotoTarget('photo', photo) ? 'sync' : 'async'"
+        :decoding="isPhotoTarget('photo', photo) ? 'sync' : 'async'"
         img-class="block w-full h-full relative z-1 object-cover transition duration-300 group-hover:scale-102"
         @load="markLoaded(photo.rkey)"
         @error="markLoaded(photo.rkey)"

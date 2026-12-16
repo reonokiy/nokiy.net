@@ -6,6 +6,7 @@ import IconArrowLeft from '~icons/ri/arrow-left-s-line'
 import IconArrowRight from '~icons/ri/arrow-right-s-line'
 import IconClose from '~icons/ri/close-line'
 import { useImageFormatSupport } from '~/logics/image-support'
+import { acquireDarkOverlay } from '~/logics/overlay-state'
 import {
   extractBlobFormatFromUrl,
   getPhotoPlaceholderStyle,
@@ -36,6 +37,8 @@ const ZOOM_STEP = 0.5
 const DOUBLE_CLICK_SCALE = 2.5
 
 const stageRef = ref<HTMLDivElement>()
+const backdropRef = ref<HTMLDivElement>()
+const stageTransformRef = ref<HTMLDivElement>()
 const viewerPreviewRef = ref<{ imgRef?: HTMLImageElement }>()
 const viewerPhotoRef = ref<{ imgRef?: HTMLImageElement }>()
 const viewerPreviewEl = computed(() => viewerPreviewRef.value?.imgRef)
@@ -48,6 +51,7 @@ const loadedFullRkeys = ref<Record<string, boolean>>({})
 const failedFullRkeys = ref<Record<string, boolean>>({})
 const loadedPreviewRkeys = ref<Record<string, boolean>>({})
 const failedPreviewRkeys = ref<Record<string, boolean>>({})
+const settledPlaceholderRkeys = ref<Record<string, boolean>>({})
 const scale = ref(1)
 const tx = ref(0)
 const ty = ref(0)
@@ -95,6 +99,8 @@ const viewerFilmstripStyle = computed<CSSProperties | undefined>(() =>
 let zoomBadgeTimer: ReturnType<typeof setTimeout> | null = null
 let previousBodyOverflow = ''
 let hasScrollLock = false
+let releaseDarkOverlay: (() => void) | null = null
+const placeholderSettleTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
 const activePointers = new Map<number, { x: number, y: number }>()
 let gestureMode: 'none' | 'pan' | 'swipe' | 'pinch' = 'none'
@@ -103,6 +109,11 @@ let gestureStartX = 0
 let gestureStartY = 0
 let gestureStartTx = 0
 let gestureStartTy = 0
+let liveScale = 1
+let liveTx = 0
+let liveTy = 0
+let cachedStageRect: DOMRect | null = null
+let gestureRafId: number | null = null
 let hasDragged = false
 let pointerDownOnBackdrop = false
 let suppressNextClick = false
@@ -116,23 +127,52 @@ const showFilmstrip = computed(() => props.photos.length > 1 && !isZoomed.value)
 const hasPrevious = computed(() => props.currentIndex > 0)
 const hasNext = computed(() => props.currentIndex < props.photos.length - 1)
 
-const stageBackdropStyle = computed<CSSProperties | undefined>(() => {
-  if (isZoomed.value || ty.value === 0)
-    return undefined
-  const alpha = Math.max(0.45, 1 - Math.abs(ty.value) / 420)
-  return {
-    backgroundColor: `rgba(5, 5, 5, ${alpha.toFixed(3)})`,
+function applyGestureVisual(nextTx: number, nextTy: number, nextScale: number, animate: boolean) {
+  const el = stageTransformRef.value
+  if (el) {
+    el.style.transition = animate ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
+    el.style.transform = nextScale === 1 && nextTx === 0 && nextTy === 0
+      ? ''
+      : `translate3d(${nextTx}px, ${nextTy}px, 0) scale(${nextScale})`
   }
-})
+  const backdrop = backdropRef.value
+  if (backdrop) {
+    const showBackdropFade = nextScale <= 1.02 && nextTy !== 0
+    backdrop.style.transition = animate ? 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
+    backdrop.style.opacity = showBackdropFade
+      ? Math.max(0.45, 1 - Math.abs(nextTy) / 420).toFixed(3)
+      : ''
+  }
+}
 
-const stageImageStyle = computed<CSSProperties | undefined>(() => {
-  if (!isZoomed.value && !isInteracting.value && tx.value === 0 && ty.value === 0)
-    return undefined
-  return {
-    transform: `translate3d(${tx.value}px, ${ty.value}px, 0) scale(${scale.value})`,
-    transition: isInteracting.value ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+function cancelGestureRaf() {
+  if (gestureRafId !== null) {
+    cancelAnimationFrame(gestureRafId)
+    gestureRafId = null
   }
-})
+}
+
+function scheduleGestureVisual() {
+  if (gestureRafId !== null)
+    return
+  gestureRafId = requestAnimationFrame(() => {
+    gestureRafId = null
+    applyGestureVisual(liveTx, liveTy, liveScale, false)
+  })
+}
+
+function schedulePlaceholderSettle(rkey: string) {
+  if (settledPlaceholderRkeys.value[rkey] || placeholderSettleTimers.has(rkey))
+    return
+  if (!import.meta.client) {
+    settledPlaceholderRkeys.value[rkey] = true
+    return
+  }
+  placeholderSettleTimers.set(rkey, setTimeout(() => {
+    placeholderSettleTimers.delete(rkey)
+    settledPlaceholderRkeys.value[rkey] = true
+  }, 220))
+}
 
 function clearZoomTimer() {
   if (zoomBadgeTimer) {
@@ -157,10 +197,16 @@ function unlockBodyScroll() {
 }
 
 function resetTransform(immediate = true) {
+  cancelGestureRaf()
+  cachedStageRect = null
   isInteracting.value = Boolean(immediate && import.meta.client)
+  liveScale = 1
+  liveTx = 0
+  liveTy = 0
   scale.value = 1
   tx.value = 0
   ty.value = 0
+  applyGestureVisual(0, 0, 1, !immediate)
   showZoomLevel.value = false
   clearZoomTimer()
   if (immediate && import.meta.client && typeof requestAnimationFrame === 'function') {
@@ -182,12 +228,17 @@ function flashZoomBadge() {
   }, 1600)
 }
 
-function getRenderedBounds(nextScale: number) {
-  const stage = stageRef.value
-  if (!stage)
+function getStageRect(): DOMRect | null {
+  if (cachedStageRect)
+    return cachedStageRect
+  return stageRef.value?.getBoundingClientRect() ?? null
+}
+
+function getRenderedBounds(nextScale: number, rectOverride?: DOMRect | null) {
+  const rect = rectOverride ?? getStageRect()
+  if (!rect)
     return { maxX: 0, maxY: 0 }
 
-  const rect = stage.getBoundingClientRect()
   const imgW = currentPhoto.value?.width || viewerImgEl.value?.naturalWidth || viewerPreviewEl.value?.naturalWidth || rect.width
   const imgH = currentPhoto.value?.height || viewerImgEl.value?.naturalHeight || viewerPreviewEl.value?.naturalHeight || rect.height
   const stageRatio = rect.width / Math.max(1, rect.height)
@@ -206,49 +257,64 @@ function getRenderedBounds(nextScale: number) {
   }
 }
 
-function clampPan(nextTx: number, nextTy: number, nextScale: number) {
+function clampPan(nextTx: number, nextTy: number, nextScale: number, rectOverride?: DOMRect | null) {
   if (nextScale <= 1.02)
     return { x: 0, y: 0 }
-  const { maxX, maxY } = getRenderedBounds(nextScale)
+  const { maxX, maxY } = getRenderedBounds(nextScale, rectOverride)
   return {
     x: Math.max(-maxX, Math.min(maxX, nextTx)),
     y: Math.max(-maxY, Math.min(maxY, nextTy)),
   }
 }
 
-function applyZoom(targetScale: number, focalClientX?: number, focalClientY?: number, animate = true) {
+function computeZoomState(
+  baseScale: number,
+  baseTx: number,
+  baseTy: number,
+  targetScale: number,
+  focalClientX?: number,
+  focalClientY?: number,
+  rectOverride?: DOMRect | null,
+) {
   const clampedScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, targetScale))
-  isInteracting.value = !animate
+  if (clampedScale <= 1.02)
+    return { scale: 1, x: 0, y: 0 }
 
-  if (clampedScale <= 1.02) {
-    scale.value = 1
-    tx.value = 0
-    ty.value = 0
-    flashZoomBadge()
-    return
-  }
+  let nextTx = baseTx
+  let nextTy = baseTy
+  const rect = rectOverride ?? getStageRect()
 
-  let nextTx = tx.value
-  let nextTy = ty.value
-
-  if (focalClientX !== undefined && focalClientY !== undefined && stageRef.value) {
-    const rect = stageRef.value.getBoundingClientRect()
+  if (focalClientX !== undefined && focalClientY !== undefined && rect) {
     const dx = focalClientX - (rect.left + rect.width / 2)
     const dy = focalClientY - (rect.top + rect.height / 2)
-    const ratio = clampedScale / scale.value
-    nextTx = dx - (dx - tx.value) * ratio
-    nextTy = dy - (dy - ty.value) * ratio
+    const ratio = clampedScale / baseScale
+    nextTx = dx - (dx - baseTx) * ratio
+    nextTy = dy - (dy - baseTy) * ratio
   }
   else {
-    const ratio = clampedScale / scale.value
-    nextTx = tx.value * ratio
-    nextTy = ty.value * ratio
+    const ratio = clampedScale / baseScale
+    nextTx = baseTx * ratio
+    nextTy = baseTy * ratio
   }
 
-  const clampedPan = clampPan(nextTx, nextTy, clampedScale)
-  scale.value = clampedScale
-  tx.value = clampedPan.x
-  ty.value = clampedPan.y
+  const clampedPan = clampPan(nextTx, nextTy, clampedScale, rect)
+  return {
+    scale: clampedScale,
+    x: clampedPan.x,
+    y: clampedPan.y,
+  }
+}
+
+function applyZoom(targetScale: number, focalClientX?: number, focalClientY?: number, animate = true) {
+  isInteracting.value = !animate
+  const next = computeZoomState(scale.value, tx.value, ty.value, targetScale, focalClientX, focalClientY)
+  liveScale = next.scale
+  liveTx = next.x
+  liveTy = next.y
+  scale.value = next.scale
+  tx.value = next.x
+  ty.value = next.y
+  applyGestureVisual(next.x, next.y, next.scale, animate)
   flashZoomBadge()
 }
 
@@ -333,6 +399,10 @@ function onStagePointerDown(event: PointerEvent) {
   hasDragged = false
   pointerDownOnBackdrop = !isPhotoFrameTarget(event.target)
   activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+  cachedStageRect = stageRef.value?.getBoundingClientRect() ?? null
+  liveScale = scale.value
+  liveTx = tx.value
+  liveTy = ty.value
 
   if (activePointers.size === 2) {
     const pts = [...activePointers.values()]
@@ -342,7 +412,7 @@ function onStagePointerDown(event: PointerEvent) {
     swipeAxis = 'none'
     isInteracting.value = true
     pinchStartDistance = Math.hypot(p2.x - p1.x, p2.y - p1.y)
-    pinchStartScale = scale.value
+    pinchStartScale = liveScale
     pinchStartMidX = (p1.x + p2.x) / 2
     pinchStartMidY = (p1.y + p2.y) / 2
     tryCaptureStagePointer(event.pointerId)
@@ -352,8 +422,8 @@ function onStagePointerDown(event: PointerEvent) {
   if (activePointers.size === 1) {
     gestureStartX = event.clientX
     gestureStartY = event.clientY
-    gestureStartTx = tx.value
-    gestureStartTy = ty.value
+    gestureStartTx = liveTx
+    gestureStartTy = liveTy
     swipeAxis = 'none'
     if (isZoomed.value) {
       gestureMode = 'pan'
@@ -367,6 +437,7 @@ function onStagePointerDown(event: PointerEvent) {
     else {
       gestureMode = 'none'
       activePointers.delete(event.pointerId)
+      cachedStageRect = null
     }
   }
 }
@@ -385,14 +456,20 @@ function onStagePointerMove(event: PointerEvent) {
     const midX = (p1.x + p2.x) / 2
     const midY = (p1.y + p2.y) / 2
     const nextScale = pinchStartScale * (dist / pinchStartDistance)
-    applyZoom(nextScale, pinchStartMidX, pinchStartMidY, false)
-    if (scale.value > 1.02) {
-      const clamped = clampPan(tx.value + (midX - pinchStartMidX) * 0.25, ty.value + (midY - pinchStartMidY) * 0.25, scale.value)
-      tx.value = clamped.x
-      ty.value = clamped.y
+    const zoomed = computeZoomState(liveScale, liveTx, liveTy, nextScale, pinchStartMidX, pinchStartMidY, cachedStageRect)
+    liveScale = zoomed.scale
+    liveTx = zoomed.x
+    liveTy = zoomed.y
+    if (liveScale > 1.02) {
+      const clamped = clampPan(liveTx + (midX - pinchStartMidX) * 0.25, liveTy + (midY - pinchStartMidY) * 0.25, liveScale, cachedStageRect)
+      liveTx = clamped.x
+      liveTy = clamped.y
     }
+    if ((scale.value > 1.02) !== (liveScale > 1.02))
+      scale.value = liveScale
     pinchStartMidX = midX
     pinchStartMidY = midY
+    scheduleGestureVisual()
     return
   }
 
@@ -401,9 +478,10 @@ function onStagePointerMove(event: PointerEvent) {
     const dy = event.clientY - gestureStartY
     if (Math.hypot(dx, dy) > 5)
       hasDragged = true
-    const clamped = clampPan(gestureStartTx + dx, gestureStartTy + dy, scale.value)
-    tx.value = clamped.x
-    ty.value = clamped.y
+    const clamped = clampPan(gestureStartTx + dx, gestureStartTy + dy, liveScale, cachedStageRect)
+    liveTx = clamped.x
+    liveTy = clamped.y
+    scheduleGestureVisual()
     return
   }
 
@@ -418,10 +496,23 @@ function onStagePointerMove(event: PointerEvent) {
       }
       else if (Math.abs(dx) > Math.abs(dy) * 1.2) {
         swipeAxis = 'x'
+        if (props.photos.length > 1) {
+          hasDragged = true
+          isInteracting.value = true
+        }
       }
     }
-    if (swipeAxis === 'y')
-      ty.value = dy
+    if (swipeAxis === 'y') {
+      liveTx = 0
+      liveTy = dy
+      scheduleGestureVisual()
+    }
+    else if (swipeAxis === 'x' && props.photos.length > 1) {
+      const resisted = (dx > 0 && !hasPrevious.value) || (dx < 0 && !hasNext.value)
+      liveTx = resisted ? dx * 0.3 : dx
+      liveTy = 0
+      scheduleGestureVisual()
+    }
   }
 }
 
@@ -430,6 +521,7 @@ function onStagePointerEnd(event: PointerEvent) {
   activePointers.delete(event.pointerId)
 
   let shouldClose = false
+  let stepped = false
   if (gestureMode === 'swipe' && prev && !isZoomed.value) {
     const dx = event.clientX - gestureStartX
     const dy = event.clientY - gestureStartY
@@ -440,26 +532,54 @@ function onStagePointerEnd(event: PointerEvent) {
     }
     else if (props.photos.length > 1 && Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
       hasDragged = true
-      ty.value = 0
-      if (dx > 0)
+      if (dx > 0 && hasPrevious.value) {
+        stepped = true
+        cancelGestureRaf()
+        liveTx = 0
+        liveTy = 0
+        applyGestureVisual(0, 0, liveScale, false)
         goPrevious()
-      else
+      }
+      else if (dx < 0 && hasNext.value) {
+        stepped = true
+        cancelGestureRaf()
+        liveTx = 0
+        liveTy = 0
+        applyGestureVisual(0, 0, liveScale, false)
         goNext()
+      }
     }
     else if (event.type === 'pointerup' && event.pointerType === 'touch' && pointerDownOnBackdrop && !hasDragged && Math.hypot(dx, dy) < 12) {
       suppressNextClick = true
       shouldClose = true
     }
-    else if (ty.value !== 0) {
-      ty.value = 0
-    }
   }
 
   if (activePointers.size === 0) {
+    cancelGestureRaf()
+    cachedStageRect = null
+    const wasPinch = gestureMode === 'pinch'
+    const wasSwipe = gestureMode === 'swipe'
     gestureMode = 'none'
     swipeAxis = 'none'
     pointerDownOnBackdrop = false
     isInteracting.value = false
+
+    if (wasSwipe && !shouldClose && !stepped) {
+      liveTx = 0
+      liveTy = 0
+      tx.value = 0
+      ty.value = 0
+      applyGestureVisual(0, 0, liveScale, true)
+    }
+    else if (!shouldClose && !stepped) {
+      scale.value = liveScale
+      tx.value = liveTx
+      ty.value = liveTy
+      applyGestureVisual(liveTx, liveTy, liveScale, false)
+      if (wasPinch)
+        flashZoomBadge()
+    }
   }
 
   if (shouldClose)
@@ -469,17 +589,20 @@ function onStagePointerEnd(event: PointerEvent) {
 function handleFullLoad(rkey: string) {
   loadedFullRkeys.value[rkey] = true
   failedFullRkeys.value[rkey] = false
+  schedulePlaceholderSettle(rkey)
 }
 
 function handleFullError(rkey: string) {
   failedFullRkeys.value[rkey] = true
   if (!loadedPreviewRkeys.value[rkey])
     loadedFullRkeys.value[rkey] = true
+  schedulePlaceholderSettle(rkey)
 }
 
 function handlePreviewLoad(rkey: string) {
   loadedPreviewRkeys.value[rkey] = true
   failedPreviewRkeys.value[rkey] = false
+  schedulePlaceholderSettle(rkey)
 }
 
 function handlePreviewError(rkey: string) {
@@ -494,11 +617,13 @@ function syncViewerImagesLoaded() {
   if (fullEl?.complete && fullEl.naturalWidth > 0) {
     loadedFullRkeys.value[rkey] = true
     failedFullRkeys.value[rkey] = false
+    schedulePlaceholderSettle(rkey)
   }
   const previewEl = viewerPreviewEl.value
   if (previewEl?.complete && previewEl.naturalWidth > 0) {
     loadedPreviewRkeys.value[rkey] = true
     failedPreviewRkeys.value[rkey] = false
+    schedulePlaceholderSettle(rkey)
   }
 }
 
@@ -535,10 +660,14 @@ watch(() => props.open, (isOpen) => {
   if (!import.meta.client)
     return
   if (isOpen) {
+    if (!releaseDarkOverlay)
+      releaseDarkOverlay = acquireDarkOverlay()
     lockBodyScroll()
     preloadAdjacentPhotos()
   }
   else {
+    releaseDarkOverlay?.()
+    releaseDarkOverlay = null
     clearZoomTimer()
     activePointers.clear()
     gestureMode = 'none'
@@ -614,6 +743,12 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  releaseDarkOverlay?.()
+  releaseDarkOverlay = null
+  cancelGestureRaf()
+  for (const timer of placeholderSettleTimers.values())
+    clearTimeout(timer)
+  placeholderSettleTimers.clear()
   clearZoomTimer()
   unlockBodyScroll()
 })
@@ -629,9 +764,8 @@ onUnmounted(() => {
           role="dialog"
           aria-modal="true"
           :aria-label="currentPhoto.caption || 'Photo viewer'"
-          class="fixed inset-0 z-500 bg-[#050505] text-white select-none flex items-center justify-center overflow-hidden touch-none"
+          class="fixed inset-0 z-500 text-white select-none flex items-center justify-center overflow-hidden touch-none"
           :class="isZoomed ? (isInteracting ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-pointer'"
-          :style="stageBackdropStyle"
           @wheel="onStageWheel"
           @dblclick="onStageDblClick"
           @click="onStageClick"
@@ -641,12 +775,17 @@ onUnmounted(() => {
           @pointercancel="onStagePointerEnd"
         >
           <div
-            class="relative w-full h-full flex items-center justify-center origin-center pointer-events-none"
+            ref="backdropRef"
+            aria-hidden="true"
+            class="fixed inset-0 bg-[#050505] pointer-events-none"
+          />
+          <div
+            ref="stageTransformRef"
+            class="relative z-1 w-full h-full flex items-center justify-center origin-center pointer-events-none"
             :class="[
               showFilmstrip ? 'p-4 pb-26 sm:p-10 sm:pb-28' : 'p-4 pb-12 sm:p-10 sm:pb-12',
               isZoomed || isInteracting ? 'will-change-transform' : '',
             ]"
-            :style="stageImageStyle"
           >
             <div class="viewer-stage-bounds relative w-full h-full flex items-center justify-center">
               <Transition
@@ -661,7 +800,7 @@ onUnmounted(() => {
                   :style="[viewerFrameStyle, viewerImgStyle]"
                 >
                   <div
-                    v-if="currentPhoto.placeholder"
+                    v-if="currentPhoto.placeholder && !settledPlaceholderRkeys[currentPhoto.rkey]"
                     aria-hidden="true"
                     class="absolute z-0 pointer-events-none transition-opacity duration-200"
                     :class="currentPreviewLoaded || currentFullLoaded || currentFullFailed ? 'opacity-0' : 'opacity-100'"

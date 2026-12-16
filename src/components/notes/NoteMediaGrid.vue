@@ -6,6 +6,7 @@ import IconNext from '~icons/ri/arrow-right-s-line'
 import IconAttachment from '~icons/ri/attachment-2'
 import IconClose from '~icons/ri/close-line'
 import { getPhotoPlaceholderStyle, withBlobImageParams } from '~/components/photos/helpers'
+import { acquireDarkOverlay } from '~/logics/overlay-state'
 import { beginExclusiveTransition, canUseViewTransitions } from '~/logics/view-transition'
 
 const props = withDefaults(defineProps<{
@@ -28,16 +29,22 @@ const lightboxSlideDir = ref<'next' | 'prev'>('next')
 const lightboxVtState = ref<'idle' | 'opening' | 'closing'>('idle')
 const lightboxMorphIdx = ref<number | null>(null)
 const loadedCids = ref<Record<string, boolean>>({})
+const settledCids = ref<Record<string, boolean>>({})
+const lightboxBackdropRef = ref<HTMLDivElement>()
+const lightboxStageRef = ref<HTMLDivElement>()
 const lightboxPhotoRef = ref<{ imgRef?: HTMLImageElement }>()
 const thumbEls = new Map<number, HTMLElement>()
+const cidSettleTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
 let lightboxVtSeq = 0
 let activeLightboxTransition: ViewTransition | null = null
 let releaseLightboxScope: (() => void) | null = null
+let releaseLightboxOverlay: (() => void) | null = null
 let previousBodyOverflow = ''
 let hasScrollLock = false
-const lightboxDragY = ref(0)
-const lightboxDragging = ref(false)
+let lightboxDragX = 0
+let lightboxDragY = 0
+let lightboxDragRafId: number | null = null
 let touchStartX = 0
 let touchStartY = 0
 let trackingSwipe = false
@@ -61,6 +68,16 @@ function isElementInViewport(el?: HTMLElement | null): boolean {
 
 function markLoaded(cid: string) {
   loadedCids.value[cid] = true
+  if (settledCids.value[cid] || cidSettleTimers.has(cid))
+    return
+  if (!import.meta.client) {
+    settledCids.value[cid] = true
+    return
+  }
+  cidSettleTimers.set(cid, setTimeout(() => {
+    cidSettleTimers.delete(cid)
+    settledCids.value[cid] = true
+  }, 220))
 }
 
 function lockBodyScroll() {
@@ -303,23 +320,41 @@ function stepLightbox(delta: number) {
   lightboxIndex.value = (lightboxIndex.value + delta + images.value.length) % images.value.length
 }
 
-const lightboxBackdropStyle = computed<CSSProperties | undefined>(() => {
-  if (lightboxDragY.value === 0)
-    return undefined
-  const alpha = Math.max(0.45, 1 - Math.abs(lightboxDragY.value) / 420)
-  return {
-    backgroundColor: `rgba(5, 5, 5, ${alpha.toFixed(3)})`,
+function applyLightboxDragVisual(x: number, y: number, animate: boolean) {
+  const stage = lightboxStageRef.value
+  if (stage) {
+    stage.style.transition = animate ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
+    stage.style.transform = x === 0 && y === 0 ? '' : `translate3d(${x}px, ${y}px, 0)`
   }
-})
+  const backdrop = lightboxBackdropRef.value
+  if (backdrop) {
+    backdrop.style.transition = animate ? 'opacity 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
+    backdrop.style.opacity = y === 0 ? '' : Math.max(0.45, 1 - Math.abs(y) / 420).toFixed(3)
+  }
+}
 
-const lightboxDragStyle = computed<CSSProperties | undefined>(() => {
-  if (!lightboxDragging.value && lightboxDragY.value === 0)
-    return undefined
-  return {
-    transform: `translate3d(0, ${lightboxDragY.value}px, 0)`,
-    transition: lightboxDragging.value ? 'none' : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+function cancelLightboxDragRaf() {
+  if (lightboxDragRafId !== null) {
+    cancelAnimationFrame(lightboxDragRafId)
+    lightboxDragRafId = null
   }
-})
+}
+
+function scheduleLightboxDragVisual() {
+  if (lightboxDragRafId !== null)
+    return
+  lightboxDragRafId = requestAnimationFrame(() => {
+    lightboxDragRafId = null
+    applyLightboxDragVisual(lightboxDragX, lightboxDragY, false)
+  })
+}
+
+function resetLightboxDrag(animate = false) {
+  cancelLightboxDragRaf()
+  lightboxDragX = 0
+  lightboxDragY = 0
+  applyLightboxDragVisual(0, 0, animate)
+}
 
 function onLightboxBackdropClick(event: MouseEvent) {
   if (suppressNextLightboxClick) {
@@ -350,16 +385,21 @@ function onLightboxTouchMove(event: TouchEvent) {
   const dx = touch.clientX - touchStartX
   const dy = touch.clientY - touchStartY
   if (touchSwipeAxis === 'none' && Math.hypot(dx, dy) > 10) {
-    if (Math.abs(dy) > Math.abs(dx) * 1.2) {
+    if (Math.abs(dy) > Math.abs(dx) * 1.2)
       touchSwipeAxis = 'y'
-      lightboxDragging.value = true
-    }
-    else if (Math.abs(dx) > Math.abs(dy) * 1.2) {
+    else if (Math.abs(dx) > Math.abs(dy) * 1.2)
       touchSwipeAxis = 'x'
-    }
   }
-  if (touchSwipeAxis === 'y')
-    lightboxDragY.value = dy
+  if (touchSwipeAxis === 'y') {
+    lightboxDragX = 0
+    lightboxDragY = dy
+    scheduleLightboxDragVisual()
+  }
+  else if (touchSwipeAxis === 'x' && images.value.length > 1) {
+    lightboxDragX = dx
+    lightboxDragY = 0
+    scheduleLightboxDragVisual()
+  }
 }
 
 function onLightboxTouchEnd(event: TouchEvent) {
@@ -372,32 +412,28 @@ function onLightboxTouchEnd(event: TouchEvent) {
 
   const touch = event.changedTouches[0]
   if (!touch) {
-    lightboxDragging.value = false
-    lightboxDragY.value = 0
+    resetLightboxDrag(true)
     return
   }
   const dx = touch.clientX - touchStartX
   const dy = touch.clientY - touchStartY
   if (Math.abs(dy) > 56 && Math.abs(dy) > Math.abs(dx) * 1.3) {
     suppressNextLightboxClick = true
-    lightboxDragging.value = false
+    cancelLightboxDragRaf()
     void closeLightbox()
   }
   else if (images.value.length > 1 && Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-    lightboxDragging.value = false
-    lightboxDragY.value = 0
+    resetLightboxDrag(false)
     stepLightbox(dx > 0 ? -1 : 1)
   }
   else if (wasBackdropTap && Math.hypot(dx, dy) < 12) {
     suppressNextLightboxClick = true
-    lightboxDragging.value = false
-    lightboxDragY.value = 0
+    resetLightboxDrag(false)
     event.preventDefault()
     void closeLightbox()
   }
   else {
-    lightboxDragging.value = false
-    lightboxDragY.value = 0
+    resetLightboxDrag(true)
   }
 }
 
@@ -405,8 +441,7 @@ function onLightboxTouchCancel() {
   trackingSwipe = false
   touchSwipeAxis = 'none'
   touchStartOnBackdrop = false
-  lightboxDragging.value = false
-  lightboxDragY.value = 0
+  resetLightboxDrag(true)
 }
 
 function videoPosterUrl(url?: string): string | undefined {
@@ -423,13 +458,16 @@ watch(lightboxIndex, (idx) => {
   if (!import.meta.client)
     return
   if (idx !== null) {
+    if (!releaseLightboxOverlay)
+      releaseLightboxOverlay = acquireDarkOverlay()
     lockBodyScroll()
     syncLightboxLoaded()
   }
   else {
+    releaseLightboxOverlay?.()
+    releaseLightboxOverlay = null
     unlockBodyScroll()
-    lightboxDragging.value = false
-    lightboxDragY.value = 0
+    resetLightboxDrag(false)
     trackingSwipe = false
     touchSwipeAxis = 'none'
     touchStartOnBackdrop = false
@@ -451,6 +489,12 @@ onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   onUnmounted(() => {
     window.removeEventListener('keydown', onKeydown)
+    releaseLightboxOverlay?.()
+    releaseLightboxOverlay = null
+    cancelLightboxDragRaf()
+    for (const timer of cidSettleTimers.values())
+      clearTimeout(timer)
+    cidSettleTimers.clear()
     unlockBodyScroll()
     cleanupLightboxTransition()
   })
@@ -468,7 +512,7 @@ onMounted(() => {
       @click.stop.prevent="openLightbox(0)"
     >
       <div
-        v-if="images[0]!.placeholder"
+        v-if="images[0]!.placeholder && !settledCids[images[0]!.cid]"
         aria-hidden="true"
         class="absolute z-0 pointer-events-none transition-opacity duration-200"
         :class="loadedCids[images[0]!.cid] ? 'opacity-0' : 'opacity-100'"
@@ -506,7 +550,7 @@ onMounted(() => {
         @click.stop.prevent="openLightbox(idx)"
       >
         <div
-          v-if="img.placeholder"
+          v-if="img.placeholder && !settledCids[img.cid]"
           aria-hidden="true"
           class="absolute z-0 pointer-events-none transition-opacity duration-200"
           :class="loadedCids[img.cid] ? 'opacity-0' : 'opacity-100'"
@@ -576,8 +620,7 @@ onMounted(() => {
           role="dialog"
           aria-modal="true"
           :aria-label="activeLightbox.alt || 'Image preview'"
-          class="fixed inset-0 z-120 bg-[#050505] text-white select-none flex items-center justify-center p-4 sm:p-10 overflow-hidden touch-none cursor-pointer"
-          :style="lightboxBackdropStyle"
+          class="fixed inset-0 z-120 text-white select-none flex items-center justify-center p-4 sm:p-10 overflow-hidden touch-none cursor-pointer"
           @click="onLightboxBackdropClick"
           @touchstart.passive="onLightboxTouchStart"
           @touchmove.passive="onLightboxTouchMove"
@@ -585,8 +628,13 @@ onMounted(() => {
           @touchcancel="onLightboxTouchCancel"
         >
           <div
-            class="note-lightbox-stage relative w-full h-full flex items-center justify-center pointer-events-none"
-            :style="lightboxDragStyle"
+            ref="lightboxBackdropRef"
+            aria-hidden="true"
+            class="fixed inset-0 bg-[#050505] pointer-events-none"
+          />
+          <div
+            ref="lightboxStageRef"
+            class="note-lightbox-stage relative z-1 w-full h-full flex items-center justify-center pointer-events-none"
           >
             <Transition
               :name="lightboxPhotoTransitionName"

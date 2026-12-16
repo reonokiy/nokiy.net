@@ -2,7 +2,15 @@
 import type { CSSProperties } from 'vue'
 import type { SiteRuntimeConfig } from '#shared/atproto'
 import { getPayloadCachedData } from '~/logics/cache'
+import { acquireDarkOverlay } from '~/logics/overlay-state'
 import { beginExclusiveTransition, canUseViewTransitions } from '~/logics/view-transition'
+
+const AsyncArtDots = defineAsyncComponent(() => import('~/components/ArtDots.vue'))
+const artDotsReady = shallowRef(false)
+
+onNuxtReady(() => {
+  artDotsReady.value = true
+})
 
 const SECTION_TAB_PATHS = new Set(['/', '/posts', '/notes', '/photos'])
 const route = useRoute()
@@ -20,17 +28,22 @@ const imageModel = ref<HTMLImageElement>()
 const imageAlt = ref<string>()
 const imageVtState = ref<'idle' | 'opening' | 'closing'>('idle')
 const imageMorph = ref(false)
-const imageDragY = ref(0)
-const imageDragging = ref(false)
+const imageBackdropRef = ref<HTMLDivElement>()
+const imageStageRef = ref<HTMLDivElement>()
 
 let imageVtSeq = 0
 let activeImageTransition: ViewTransition | null = null
 let activeSourceImg: HTMLImageElement | null = null
 let releaseImageScope: (() => void) | null = null
+let releaseImageOverlay: (() => void) | null = null
 let imageTouchStartX = 0
 let imageTouchStartY = 0
+let imageDragging = false
+let imageDragY = 0
+let imageDragRafId: number | null = null
 let imageTrackingTouch = false
 let imageSuppressNextClick = false
+let lastProsePointerDown: { target: EventTarget | null, x: number, y: number, scrollY: number, time: number } | null = null
 
 const isImageTransitioning = computed(() => imageVtState.value !== 'idle')
 const imageDialogTransitionName = computed(() => (isImageTransitioning.value ? '' : 'fade'))
@@ -62,28 +75,37 @@ const imageControlsVtStyle = computed<CSSProperties | undefined>(() =>
     : undefined,
 )
 
-const imageBackdropStyle = computed<CSSProperties | undefined>(() => {
-  if (imageDragY.value === 0)
-    return undefined
-  const alpha = Math.max(0.45, 0.9 * (1 - Math.abs(imageDragY.value) / 420))
-  return {
-    backgroundColor: `rgba(0, 0, 0, ${alpha.toFixed(3)})`,
+function applyImageDragVisual(y: number, animate: boolean) {
+  const stage = imageStageRef.value
+  const backdrop = imageBackdropRef.value
+  if (stage) {
+    stage.style.transition = animate ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
+    stage.style.transform = y === 0 ? '' : `translate3d(0, ${y}px, 0)`
   }
-})
-
-const imageDragStyle = computed<CSSProperties | undefined>(() => {
-  if (!imageDragging.value && imageDragY.value === 0)
-    return undefined
-  return {
-    transform: `translate3d(0, ${imageDragY.value}px, 0)`,
-    transition: imageDragging.value ? 'none' : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+  if (backdrop) {
+    backdrop.style.transition = animate ? 'opacity 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
+    backdrop.style.opacity = y === 0 ? '' : Math.max(0.5, 1 - Math.abs(y) / 420).toFixed(3)
   }
-})
+}
 
-function resetImageTouchState() {
+function scheduleImageDragVisual() {
+  if (imageDragRafId !== null)
+    return
+  imageDragRafId = requestAnimationFrame(() => {
+    imageDragRafId = null
+    applyImageDragVisual(imageDragY, !imageDragging)
+  })
+}
+
+function resetImageTouchState(animate = false) {
   imageTrackingTouch = false
-  imageDragging.value = false
-  imageDragY.value = 0
+  imageDragging = false
+  imageDragY = 0
+  if (imageDragRafId !== null) {
+    cancelAnimationFrame(imageDragRafId)
+    imageDragRafId = null
+  }
+  applyImageDragVisual(0, animate)
 }
 
 function onImageDialogClick() {
@@ -107,10 +129,12 @@ function onImageTouchMove(event: TouchEvent) {
     return
   const dx = event.touches[0]!.clientX - imageTouchStartX
   const dy = event.touches[0]!.clientY - imageTouchStartY
-  if (!imageDragging.value && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.2)
-    imageDragging.value = true
-  if (imageDragging.value)
-    imageDragY.value = dy
+  if (!imageDragging && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.2)
+    imageDragging = true
+  if (imageDragging) {
+    imageDragY = dy
+    scheduleImageDragVisual()
+  }
 }
 
 function onImageTouchEnd(event: TouchEvent) {
@@ -119,24 +143,24 @@ function onImageTouchEnd(event: TouchEvent) {
   imageTrackingTouch = false
   const touch = event.changedTouches[0]
   if (!touch) {
-    resetImageTouchState()
+    resetImageTouchState(true)
     return
   }
   const dx = touch.clientX - imageTouchStartX
   const dy = touch.clientY - imageTouchStartY
   if (Math.abs(dy) > 56 && Math.abs(dy) > Math.abs(dx) * 1.3) {
     imageSuppressNextClick = true
-    imageDragging.value = false
+    imageDragging = false
     void closeImageModel()
   }
   else if (Math.hypot(dx, dy) < 12) {
     imageSuppressNextClick = true
-    resetImageTouchState()
+    resetImageTouchState(false)
     event.preventDefault()
     void closeImageModel()
   }
   else {
-    resetImageTouchState()
+    resetImageTouchState(true)
   }
 }
 
@@ -303,7 +327,22 @@ async function closeImageModel() {
   }
 }
 
-useEventListener('click', async (e) => {
+useEventListener('pointerdown', (e) => {
+  if (e.target instanceof HTMLImageElement) {
+    lastProsePointerDown = {
+      target: e.target,
+      x: e.clientX,
+      y: e.clientY,
+      scrollY: window.scrollY,
+      time: performance.now(),
+    }
+  }
+  else {
+    lastProsePointerDown = null
+  }
+}, { passive: true })
+
+useEventListener('click', (e) => {
   const path = Array.from(e.composedPath())
   const first = path[0] as HTMLImageElement
   if (!(first instanceof HTMLElement))
@@ -317,12 +356,13 @@ useEventListener('click', async (e) => {
   if (!path.some(el => el instanceof HTMLElement && (el.classList.contains('prose') || el.classList.contains('photos'))))
     return
 
-  // Do not open image when they are moving. Mainly for mobile to avoid conflict with hovering behavior.
-  const pos = first.getBoundingClientRect()
-  await new Promise(resolve => setTimeout(resolve, 50))
-  const newPos = first.getBoundingClientRect()
-  if (pos.left !== newPos.left || pos.top !== newPos.top)
-    return
+  // Ignore drags or scrolls without adding artificial click latency.
+  const down = lastProsePointerDown
+  lastProsePointerDown = null
+  if (down && down.target === first && performance.now() - down.time < 1200) {
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10 || Math.abs(window.scrollY - down.scrollY) > 10)
+      return
+  }
 
   void openImageModel(first)
 })
@@ -360,6 +400,19 @@ onKeyStroke('Escape', (e) => {
   }
 })
 
+watch(imageModel, (model) => {
+  if (!import.meta.client)
+    return
+  if (model) {
+    if (!releaseImageOverlay)
+      releaseImageOverlay = acquireDarkOverlay()
+  }
+  else {
+    releaseImageOverlay?.()
+    releaseImageOverlay = null
+  }
+})
+
 watch(() => route.fullPath, () => {
   if (imageModel.value) {
     imageModel.value = undefined
@@ -368,13 +421,16 @@ watch(() => route.fullPath, () => {
 })
 
 onUnmounted(() => {
+  releaseImageOverlay?.()
+  releaseImageOverlay = null
+  resetImageTouchState(false)
   cleanupImageTransition()
 })
 </script>
 
 <template>
   <ClientOnly>
-    <ArtDots />
+    <AsyncArtDots v-if="artDotsReady" />
   </ClientOnly>
   <NavBar />
   <main class="vt-main px-7 py-10 of-x-hidden">
@@ -389,17 +445,21 @@ onUnmounted(() => {
       role="dialog"
       aria-modal="true"
       :aria-label="imageAlt || 'Image preview'"
-      class="fixed inset-0 z-500 bg-black/90 flex items-center justify-center p-4 sm:p-8 touch-none cursor-pointer"
-      :style="imageBackdropStyle"
+      class="fixed inset-0 z-500 flex items-center justify-center p-4 sm:p-8 touch-none cursor-pointer"
       @click="onImageDialogClick"
       @touchstart.passive="onImageTouchStart"
       @touchmove.passive="onImageTouchMove"
       @touchend="onImageTouchEnd"
-      @touchcancel="resetImageTouchState"
+      @touchcancel="resetImageTouchState(true)"
     >
       <div
-        class="app-lightbox-stage relative w-full h-full flex items-center justify-center pointer-events-none"
-        :style="imageDragStyle"
+        ref="imageBackdropRef"
+        aria-hidden="true"
+        class="fixed inset-0 bg-black/90 pointer-events-none"
+      />
+      <div
+        ref="imageStageRef"
+        class="app-lightbox-stage relative z-1 w-full h-full flex items-center justify-center pointer-events-none"
       >
         <div
           class="relative overflow-hidden rounded-sm flex items-center justify-center"
