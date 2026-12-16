@@ -2,10 +2,40 @@
   --c-bg: #fff;
   --c-scrollbar: #eee;
   --c-scrollbar-hover: #bbb;
+  --c-fg-light: #888;
+  --c-fg: #555;
+  --c-fg-deep: #222;
+  --c-fg-deeper: #000;
+  --c-hairline: rgba(125, 125, 125, 0.3);
+  --c-surface-subtle: rgba(128, 128, 128, 0.11);
+  --c-surface-hover: rgba(128, 128, 128, 0.2);
   --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   color: #374151;
   color-scheme: light;
+  interpolate-size: allow-keywords;
+}
+
+@supports (color: light-dark(white, black)) {
+  :root {
+    --c-bg: light-dark(#fff, #050505);
+    --c-scrollbar: light-dark(#eee, #111);
+    --c-scrollbar-hover: light-dark(#bbb, #222);
+    --c-fg-light: light-dark(#888, #888);
+    --c-fg: light-dark(#555, #bbb);
+    --c-fg-deep: light-dark(#222, #ddd);
+    --c-fg-deeper: light-dark(#000, #fff);
+  }
+
+  @supports (color: color-mix(in oklch, black 50%, white)) {
+    :root {
+      --c-fg: light-dark(color-mix(in oklch, #000 66%, #fff), color-mix(in oklch, #fff 74%, #050505));
+      --c-fg-deep: light-dark(color-mix(in oklch, #000 86%, #fff), color-mix(in oklch, #fff 88%, #050505));
+      --c-hairline: color-mix(in oklch, var(--c-fg-deeper) 20%, transparent);
+      --c-surface-subtle: color-mix(in oklch, var(--c-fg-deeper) 7%, transparent);
+      --c-surface-hover: color-mix(in oklch, var(--c-fg-deeper) 13%, transparent);
+    }
+  }
 }
 
 @supports (animation-timing-function: linear(0, 1)) {
@@ -35,6 +65,13 @@ html {
   overflow-x: hidden;
   overflow-y: scroll;
   -webkit-tap-highlight-color: transparent;
+}
+
+@supports (scrollbar-gutter: stable) {
+  html {
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
 }
 
 body {
@@ -75,8 +112,31 @@ html.dark {
   --c-bg: #050505;
   --c-scrollbar: #111;
   --c-scrollbar-hover: #222;
+  --c-fg-light: #888;
+  --c-fg: #bbb;
+  --c-fg-deep: #ddd;
+  --c-fg-deeper: #fff;
   color: #e5e7eb;
   color-scheme: dark;
+}
+
+@supports (color: light-dark(white, black)) {
+  html.dark {
+    --c-bg: light-dark(#fff, #050505);
+    --c-scrollbar: light-dark(#eee, #111);
+    --c-scrollbar-hover: light-dark(#bbb, #222);
+    --c-fg-light: light-dark(#888, #888);
+    --c-fg: light-dark(#555, #bbb);
+    --c-fg-deep: light-dark(#222, #ddd);
+    --c-fg-deeper: light-dark(#000, #fff);
+  }
+
+  @supports (color: color-mix(in oklch, black 50%, white)) {
+    html.dark {
+      --c-fg: light-dark(color-mix(in oklch, #000 66%, #fff), color-mix(in oklch, #fff 74%, #050505));
+      --c-fg-deep: light-dark(color-mix(in oklch, #000 86%, #fff), color-mix(in oklch, #fff 88%, #050505));
+    }
+  }
 }
 
 html .prose .shiki,
@@ -545,6 +605,70 @@ html.vt-nav[data-vt-dir='filter']::view-transition-new(root) {
   animation: vt-filter-new 0.24s var(--ease-spring) both;
 }
 
+/* View Transitions Level 2 native type matching (Chrome 125+, Safari 18.2+):
+ * browser-scoped lifecycle guarantees zero stale state if class cleanup is skipped. */
+@supports selector(:active-view-transition-type(nav)) {
+  :active-view-transition-type(theme)::view-transition-old(root),
+  :active-view-transition-type(theme)::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+
+  :active-view-transition-type(nav-forward)::view-transition-old(root) {
+    z-index: 1;
+    transform-origin: center 32%;
+    animation: vt-depth-push-old 0.21s var(--ease-out-expo) both;
+  }
+
+  :active-view-transition-type(nav-forward)::view-transition-new(root) {
+    z-index: 10;
+    transform-origin: center 32%;
+    animation: vt-depth-push-new 0.3s var(--ease-spring) both;
+  }
+
+  :active-view-transition-type(nav-back)::view-transition-old(root) {
+    z-index: 1;
+    transform-origin: center 32%;
+    animation: vt-depth-pop-old 0.2s var(--ease-out-expo) both;
+  }
+
+  :active-view-transition-type(nav-back)::view-transition-new(root) {
+    z-index: 10;
+    transform-origin: center 32%;
+    animation: vt-depth-pop-new 0.29s var(--ease-spring) both;
+  }
+
+  :active-view-transition-type(nav-tab-right)::view-transition-old(root) {
+    z-index: 1;
+    animation: vt-tab-right-old 0.19s var(--ease-out-expo) both;
+  }
+
+  :active-view-transition-type(nav-tab-right)::view-transition-new(root) {
+    z-index: 10;
+    animation: vt-tab-right-new 0.28s var(--ease-spring) both;
+  }
+
+  :active-view-transition-type(nav-tab-left)::view-transition-old(root) {
+    z-index: 1;
+    animation: vt-tab-left-old 0.19s var(--ease-out-expo) both;
+  }
+
+  :active-view-transition-type(nav-tab-left)::view-transition-new(root) {
+    z-index: 10;
+    animation: vt-tab-left-new 0.28s var(--ease-spring) both;
+  }
+
+  :active-view-transition-type(nav-filter)::view-transition-old(root) {
+    z-index: 1;
+    animation: vt-filter-old 0.17s var(--ease-out-expo) both;
+  }
+
+  :active-view-transition-type(nav-filter)::view-transition-new(root) {
+    z-index: 10;
+    animation: vt-filter-new 0.24s var(--ease-spring) both;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html.theme-transition::view-transition-group(*),
   html.theme-transition::view-transition-old(*),
@@ -644,12 +768,89 @@ html.vt-nav .chip-pop-leave-active {
   user-select: text;
 }
 
+.note-body {
+  text-wrap: pretty;
+  text-autospace: normal;
+}
+
 .note-body > :first-child {
   margin-top: 0 !important;
 }
 
 .note-body > :last-child {
   margin-bottom: 0 !important;
+}
+
+/* Native auto-growing textareas without JS height measurement */
+.auto-grow-textarea {
+  field-sizing: content;
+  max-height: 24rem;
+}
+
+/* Native smooth height/opacity disclosure for <details> blocks */
+@supports selector(::details-content) {
+  .prose details::details-content {
+    display: block;
+    block-size: 0;
+    opacity: 0;
+    overflow: clip;
+    transition:
+      block-size 0.28s var(--ease-out-expo),
+      opacity 0.24s var(--ease-out-expo),
+      content-visibility 0.28s allow-discrete;
+  }
+
+  .prose details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .prose details::details-content {
+      transition: none;
+    }
+  }
+}
+
+/* Wide-gamut / HDR display luminance control:
+ * Keep feed & grid thumbnails visually balanced on HDR OLEDs, then release full
+ * HDR highlight headroom smoothly when expanded in the fullscreen lightbox. */
+.photo-hdr-restrained {
+  dynamic-range-limit: constrained;
+}
+
+.photo-hdr-bloom {
+  dynamic-range-limit: no-limit;
+  transition: dynamic-range-limit 0.35s var(--ease-out-expo);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-hdr-bloom {
+    transition: none;
+  }
+}
+
+/* Progressive scroll-linked figure reveal (GPU compositor thread, zero JS) */
+@keyframes scroll-reveal-figure {
+  from {
+    opacity: 0.72;
+    transform: translate3d(0, 10px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .prose figure:not(.photos),
+    .prose .mermaid-figure {
+      animation: scroll-reveal-figure linear both;
+      animation-timeline: view(block);
+      animation-range: entry 0% entry 28%;
+    }
+  }
 }
 
 /* Inline smart links for recognized sites (GitHub, arXiv, etc.) */
@@ -661,7 +862,7 @@ a.smart-link {
   font-size: 0.92em;
   font-weight: 500;
   color: var(--fg-deep);
-  background-color: rgba(128, 128, 128, 0.11);
+  background-color: var(--c-surface-subtle);
   border-bottom: none !important;
   text-decoration: none !important;
   box-decoration-break: clone;
@@ -674,7 +875,7 @@ a.smart-link {
 .prose a.smart-link:hover,
 a.smart-link:hover {
   color: var(--fg-deeper);
-  background-color: rgba(128, 128, 128, 0.2);
+  background-color: var(--c-surface-hover);
   border-bottom: none !important;
 }
 
@@ -729,7 +930,7 @@ a.note-hashtag {
   font-size: 0.88em;
   line-height: 1.45;
   color: var(--fg);
-  background-color: rgba(128, 128, 128, 0.11);
+  background-color: var(--c-surface-subtle);
   border-bottom: none !important;
   text-decoration: none !important;
   transition:
@@ -740,6 +941,6 @@ a.note-hashtag {
 .prose a.note-hashtag:hover,
 a.note-hashtag:hover {
   color: var(--fg-deeper);
-  background-color: rgba(128, 128, 128, 0.2);
+  background-color: var(--c-surface-hover);
   border-bottom: none !important;
 }

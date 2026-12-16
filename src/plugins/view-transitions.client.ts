@@ -16,6 +16,7 @@ import {
   resolveNavigationTransition,
   setNavTransitionActive,
   setPendingTransitionScrollActive,
+  startTypedViewTransition,
   useViewTransitionTarget,
 } from '~/logics/view-transition'
 
@@ -383,7 +384,7 @@ export default defineNuxtPlugin((nuxtApp) => {
 
     let transition: ViewTransition
     try {
-      transition = document.startViewTransition(update)
+      transition = startTypedViewTransition(update, ['nav', `nav-${nav.dir}`])
     }
     catch {
       setPendingTransitionScrollActive(false)

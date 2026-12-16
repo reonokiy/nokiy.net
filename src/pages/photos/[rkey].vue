@@ -683,8 +683,9 @@ onUnmounted(() => {
             />
           </div>
 
-          <div data-markdown-ignore class="photo-reveal-item mt-8 print:hidden" style="--reveal-delay: 145ms">
+          <div data-markdown-ignore class="photo-reveal-item mt-8 flex items-center justify-between gap-4 print:hidden" style="--reveal-delay: 145ms">
             <BackLink to="/photos" label="Back to photos" />
+            <ShareButton :title="activePhoto.caption || 'Photo - Nokiy'" :text="activePhoto.caption" />
           </div>
         </div>
       </div>

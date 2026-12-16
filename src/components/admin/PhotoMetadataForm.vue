@@ -399,7 +399,7 @@ onUnmounted(() => {
             maxlength="1000"
             :disabled="saving || deleting"
             placeholder="Describe this photo..."
-            class="w-full rounded border-0 bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus:bg-zinc-500/[0.12] px-3 py-2 text-sm font-sans text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none resize-y transition-colors"
+            class="auto-grow-textarea w-full min-h-16 rounded border-0 bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus:bg-zinc-500/[0.12] px-3 py-2 text-sm font-sans text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none resize-y transition-colors"
           />
         </div>
 

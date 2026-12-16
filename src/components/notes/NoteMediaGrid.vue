@@ -572,8 +572,8 @@ onMounted(() => {
         :loading="eager ? 'eager' : 'lazy'"
         :decoding="eager ? 'sync' : 'async'"
         :img-class="getSingleImageBoxStyle(images[0]!)
-          ? 'no-preview relative z-1 block w-full! h-full! object-cover m-0!'
-          : 'no-preview relative z-1 block w-auto! h-auto! max-w-full max-h-112 m-0!'"
+          ? 'photo-hdr-restrained no-preview relative z-1 block w-full! h-full! object-cover m-0!'
+          : 'photo-hdr-restrained no-preview relative z-1 block w-auto! h-auto! max-w-full max-h-112 m-0!'"
         @load="markLoaded(images[0]!.cid)"
         @error="markLoaded(images[0]!.cid)"
       />
@@ -608,7 +608,7 @@ onMounted(() => {
           :height="img.height"
           :loading="eager ? 'eager' : 'lazy'"
           :decoding="eager ? 'sync' : 'async'"
-          img-class="no-preview relative z-1 block w-full h-full object-cover m-0!"
+          img-class="photo-hdr-restrained no-preview relative z-1 block w-full h-full object-cover m-0!"
           @load="markLoaded(img.cid)"
           @error="markLoaded(img.cid)"
         />
@@ -718,8 +718,8 @@ onMounted(() => {
                   decoding="async"
                   :img-class="[
                     lightboxFrameStyle
-                      ? 'no-preview relative z-1 block w-full h-full object-contain m-0!'
-                      : 'no-preview relative z-1 block max-w-full max-h-[88vh] w-auto! h-auto! object-contain m-0!',
+                      ? 'photo-hdr-bloom no-preview relative z-1 block w-full h-full object-contain m-0!'
+                      : 'photo-hdr-bloom no-preview relative z-1 block max-w-full max-h-[88vh] w-auto! h-auto! object-contain m-0!',
                     lightboxPreviewSrc ? '' : 'transition-opacity duration-150',
                     lightboxLoaded || (!activeLightbox.placeholder && !lightboxPreviewSrc) ? 'opacity-100' : 'opacity-0',
                   ].join(' ')"

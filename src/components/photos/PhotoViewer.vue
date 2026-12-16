@@ -979,7 +979,7 @@ onUnmounted(() => {
                     :draggable="false"
                     data-photo-layer="preview"
                     :img-class="[
-                      'no-preview absolute inset-0 z-1 block w-full h-full object-contain m-0! select-none pointer-events-none transition-opacity duration-150',
+                      'photo-hdr-bloom no-preview absolute inset-0 z-1 block w-full h-full object-contain m-0! select-none pointer-events-none transition-opacity duration-150',
                       currentPreviewFailed
                         ? 'opacity-0'
                         : (currentFullLoaded && !currentFullFailed ? 'opacity-0 delay-150' : 'opacity-100'),
@@ -1003,8 +1003,8 @@ onUnmounted(() => {
                     data-photo-layer="full"
                     :img-class="[
                       viewerFrameStyle
-                        ? 'no-preview relative z-2 block w-full h-full object-contain m-0! select-none transition-opacity duration-150'
-                        : 'no-preview relative z-2 block max-w-full max-h-full w-auto h-auto object-contain m-0! select-none transition-opacity duration-150',
+                        ? 'photo-hdr-bloom no-preview relative z-2 block w-full h-full object-contain m-0! select-none transition-opacity duration-150'
+                        : 'photo-hdr-bloom no-preview relative z-2 block max-w-full max-h-full w-auto h-auto object-contain m-0! select-none transition-opacity duration-150',
                       isZoomed ? '' : 'cursor-zoom-in',
                       (currentFullFailed && currentPreviewLoaded)
                         ? 'opacity-0'

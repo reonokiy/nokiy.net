@@ -70,9 +70,28 @@ export default defineNuxtConfig({
         { rel: 'manifest', href: '/manifest.webmanifest' },
         { rel: 'apple-touch-icon', href: '/og-icon.png' },
       ],
-      script: [{
-        innerHTML: 'try{let s=null;try{s=localStorage.getItem(\'vueuse-color-scheme\')}catch{}const d=s===\'dark\'||((!s||s===\'auto\')&&matchMedia(\'(prefers-color-scheme: dark)\').matches);document.documentElement.classList.toggle(\'dark\',d);let m=document.querySelector(\'meta[name="theme-color"][data-dynamic-theme-color]\');if(!m){m=document.createElement(\'meta\');m.name=\'theme-color\';m.setAttribute(\'data-dynamic-theme-color\',\'\');const f=document.head.querySelector(\'meta[name="theme-color"]\');document.head.insertBefore(m,f&&f.parentNode===document.head?f:null)}m.content=d?\'#050505\':\'#ffffff\'}catch{}',
-      }],
+      script: [
+        {
+          innerHTML: 'try{let s=null;try{s=localStorage.getItem(\'vueuse-color-scheme\')}catch{}const d=s===\'dark\'||((!s||s===\'auto\')&&matchMedia(\'(prefers-color-scheme: dark)\').matches);document.documentElement.classList.toggle(\'dark\',d);let m=document.querySelector(\'meta[name="theme-color"][data-dynamic-theme-color]\');if(!m){m=document.createElement(\'meta\');m.name=\'theme-color\';m.setAttribute(\'data-dynamic-theme-color\',\'\');const f=document.head.querySelector(\'meta[name="theme-color"]\');document.head.insertBefore(m,f&&f.parentNode===document.head?f:null)}m.content=d?\'#050505\':\'#ffffff\'}catch{}',
+        },
+        {
+          type: 'speculationrules',
+          innerHTML: JSON.stringify({
+            prefetch: [
+              {
+                where: {
+                  and: [
+                    { href_matches: ['/', '/posts', '/posts/*', '/notes', '/notes/*', '/photos', '/photos/*'] },
+                    { not: { href_matches: ['/admin', '/admin/*', '/oauth', '/oauth/*', '/api/*'] } },
+                    { not: { selector_matches: '.nuxt-hydrated a, [rel~=nofollow], [download], [target=_blank]' } },
+                  ],
+                },
+                eagerness: 'moderate',
+              },
+            ],
+          }),
+        },
+      ],
     },
   },
   content: {

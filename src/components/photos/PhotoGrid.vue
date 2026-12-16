@@ -94,7 +94,7 @@ function prewarmPhotoHero(photo: PhotoItem) {
         :data-photo-index="idx"
         :loading="idx < 4 || isPhotoTarget('photo', photo) ? 'eager' : 'lazy'"
         decoding="async"
-        img-class="block w-full h-full relative z-1 object-cover transition-transform duration-300 ease-out group-hover:scale-102"
+        img-class="photo-hdr-restrained block w-full h-full relative z-1 object-cover transition-transform duration-300 ease-out group-hover:scale-102"
         @load="markLoaded(photo.rkey)"
         @error="markLoaded(photo.rkey)"
       />

@@ -38,6 +38,7 @@ export async function compressPhotoForDisplay(buffer: Buffer | Uint8Array): Prom
   for (const width of [2048, 1600, 1200]) {
     for (const quality of [86, 78, 70, 60]) {
       const out = await createOrientedSharp()
+        .keepIccProfile()
         .resize({ width, withoutEnlargement: true })
         .webp({ quality })
         .toBuffer({ resolveWithObject: true })
@@ -53,6 +54,7 @@ export async function compressPhotoForDisplay(buffer: Buffer | Uint8Array): Prom
   }
 
   const fallback = await createOrientedSharp()
+    .keepIccProfile()
     .resize({ width: 1024, withoutEnlargement: true })
     .webp({ quality: 55 })
     .toBuffer({ resolveWithObject: true })

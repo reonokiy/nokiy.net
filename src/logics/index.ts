@@ -2,7 +2,7 @@ import type { Ref } from 'vue'
 import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc.js'
 import { defineStore, storeToRefs } from 'pinia'
-import { beginExclusiveTransition, canUseViewTransitions } from '~/logics/view-transition'
+import { beginExclusiveTransition, canUseViewTransitions, startTypedViewTransition } from '~/logics/view-transition'
 
 dayjs.extend(utc)
 
@@ -102,10 +102,10 @@ function toggleDark(event: MouseEvent, isDark: Ref<boolean>) {
 
   let transition: ViewTransition
   try {
-    transition = document.startViewTransition(async () => {
+    transition = startTypedViewTransition(async () => {
       isDark.value = !isDark.value
       await nextTick()
-    })
+    }, ['theme'])
   }
   catch {
     isDark.value = !isDark.value

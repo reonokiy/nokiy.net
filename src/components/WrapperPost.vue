@@ -13,6 +13,8 @@ const router = useRouter()
 const route = useRoute()
 const content = ref<HTMLDivElement>()
 
+const isPostArticle = computed(() => route.path.startsWith('/posts/') && !frontmatter.noNav)
+
 const backTo = computed(() => parentPagePath(route.path, frontmatter.backLink))
 const backLabel = computed(() => {
   switch (backTo.value) {
@@ -95,6 +97,7 @@ const ArtComponent = computed(() => {
 </script>
 
 <template>
+  <ReadingProgress v-if="isPostArticle" />
   <ClientOnly>
     <component :is="ArtComponent" v-if="ArtComponent" />
   </ClientOnly>
@@ -152,7 +155,12 @@ const ArtComponent = computed(() => {
       :expected-count="frontmatter.commentCount"
     />
   </div>
-  <div v-if="route.path !== '/' && !frontmatter.noNav" data-markdown-ignore class="prose m-auto mt-8 mb-8 slide-enter animate-delay-500 print:hidden">
+  <div v-if="route.path !== '/' && !frontmatter.noNav" data-markdown-ignore class="prose m-auto mt-8 mb-8 flex items-center justify-between gap-4 slide-enter animate-delay-500 print:hidden">
     <BackLink :to="backTo" :label="backLabel" />
+    <ShareButton
+      v-if="isPostArticle"
+      :title="frontmatter.display ?? frontmatter.title"
+      :text="frontmatter.description"
+    />
   </div>
 </template>

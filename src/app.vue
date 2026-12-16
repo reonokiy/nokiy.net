@@ -497,7 +497,7 @@ onUnmounted(() => {
           <img
             :src="imageModel.currentSrc || imageModel.src"
             :alt="imageModel.alt"
-            class="no-preview block m-0! object-contain"
+            class="photo-hdr-bloom no-preview block m-0! object-contain"
             :class="imageFrameStyle ? 'w-full h-full' : 'max-w-full max-h-full w-auto h-auto'"
           >
         </div>

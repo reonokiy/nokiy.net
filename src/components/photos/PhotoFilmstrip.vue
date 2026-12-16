@@ -133,7 +133,7 @@ onUnmounted(() => {
           :alt="photo.caption || photo.rkey"
           loading="lazy"
           decoding="async"
-          img-class="no-preview absolute inset-0 w-full h-full object-cover m-0!"
+          img-class="photo-hdr-restrained no-preview absolute inset-0 w-full h-full object-cover m-0!"
           @load="markLoaded(photo.rkey)"
           @error="markLoaded(photo.rkey)"
         />

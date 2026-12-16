@@ -97,6 +97,7 @@ export default defineNuxtPlugin(() => {
   })
 
   onNuxtReady(() => {
+    document.documentElement.classList.add('nuxt-hydrated')
     syncThemeColor()
 
     if (!import.meta.dev && 'serviceWorker' in navigator) {

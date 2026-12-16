@@ -243,8 +243,9 @@ useSeoMeta({
         :expected-count="note.commentCount"
       />
 
-      <div data-markdown-ignore class="mt-8 print:hidden">
+      <div data-markdown-ignore class="mt-8 flex items-center justify-between gap-4 print:hidden">
         <BackLink to="/notes" label="Back to notes" />
+        <ShareButton :title="note.excerpt || 'Note - Nokiy'" :text="note.excerpt" />
       </div>
     </div>
   </article>

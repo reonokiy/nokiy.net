@@ -174,7 +174,7 @@ defineExpose({
         :required="!needsBskyLogin"
         aria-label="Comment"
         placeholder="Write a comment..."
-        class="block w-full min-h-24 rounded bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus:bg-zinc-500/[0.12] border-0 px-3 py-2.5 font-sans text-base leading-relaxed text-[var(--fg-deep)] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none resize-none transition-colors"
+        class="auto-grow-textarea block w-full min-h-24 rounded bg-zinc-500/[0.07] hover:bg-zinc-500/[0.10] focus:bg-zinc-500/[0.12] border-0 px-3 py-2.5 font-sans text-base leading-relaxed text-[var(--fg-deep)] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none resize-none transition-colors"
         @keydown="handleKeydown"
       />
 

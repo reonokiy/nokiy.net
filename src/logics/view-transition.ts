@@ -54,10 +54,43 @@ export function useNavTransitionActive() {
   return readonly(navTransitionActive)
 }
 
+let cachedVtTypesSupport: boolean | null = null
+
 export function canUseViewTransitions(): boolean {
   if (!import.meta.client || typeof document.startViewTransition !== 'function')
     return false
   return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+export function supportsViewTransitionTypes(): boolean {
+  if (cachedVtTypesSupport !== null)
+    return cachedVtTypesSupport
+  if (!import.meta.client || typeof CSS === 'undefined' || typeof CSS.supports !== 'function') {
+    cachedVtTypesSupport = false
+    return false
+  }
+  cachedVtTypesSupport = CSS.supports('selector(:active-view-transition-type(nav))')
+  return cachedVtTypesSupport
+}
+
+export function startTypedViewTransition(
+  update: () => void | Promise<void>,
+  types: string[],
+): ViewTransition {
+  const doc = document as Document & {
+    startViewTransition: (
+      arg: (() => void | Promise<void>) | { update: () => void | Promise<void>, types?: string[] },
+    ) => ViewTransition
+  }
+  if (types.length > 0 && supportsViewTransitionTypes()) {
+    try {
+      return doc.startViewTransition({ update, types })
+    }
+    catch {
+      // Fall back to Level 1 callback signature if the engine rejects object options.
+    }
+  }
+  return doc.startViewTransition(update)
 }
 
 export function beginExclusiveTransition(scope: ViewTransitionScope, cancel?: () => void): () => void {

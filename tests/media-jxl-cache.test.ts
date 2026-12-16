@@ -359,3 +359,25 @@ test('serveBlobRequest transcodes JXL adaptively with withoutEnlargement, explic
   assert.equal(videoRange.headers['Content-Range'], 'bytes 2-5/8')
   assert.deepEqual(videoRange.body, Buffer.from([2, 3, 4, 5]))
 })
+
+test('transcodeImageBuffer preserves Display-P3 ICC profile across AVIF, WebP, and JPEG outputs', async () => {
+  const p3Jpeg = await sharp({
+    create: { width: 64, height: 48, channels: 3, background: { r: 240, g: 32, b: 32 } },
+  })
+    .withIccProfile('p3')
+    .jpeg({ quality: 92 })
+    .toBuffer()
+
+  const sourceMeta = await sharp(p3Jpeg).metadata()
+  assert.ok(sourceMeta.icc && sourceMeta.icc.byteLength > 0, 'fixture must include Display-P3 ICC profile')
+
+  for (const targetFormat of ['avif', 'webp', 'jpeg'] as const) {
+    const transcoded = await transcodeImageBuffer(p3Jpeg, {
+      sourceIsJxl: false,
+      targetFormat,
+      width: 400,
+    })
+    const outMeta = await sharp(Buffer.from(transcoded.bytes)).metadata()
+    assert.equal(outMeta.icc?.byteLength, sourceMeta.icc.byteLength, `${targetFormat} output must preserve ICC profile`)
+  }
+})

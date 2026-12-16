@@ -260,7 +260,7 @@ async function encodeSharpTargetFallback(
   width?: number,
 ): Promise<CachedMediaValue> {
   const profile = getRasterQualityProfile(width)
-  let pipeline = sharp(buf).rotate()
+  let pipeline = sharp(buf).rotate().keepIccProfile()
   if (width)
     pipeline = pipeline.resize({ width, withoutEnlargement: true })
   if (targetFormat === 'avif') {
@@ -273,6 +273,16 @@ async function encodeSharpTargetFallback(
   }
   const out = await pipeline.jpeg({ quality: profile.jpegQuality, mozjpeg: true }).toBuffer()
   return { bytes: new Uint8Array(out), contentType: ADAPTIVE_IMAGE_MIME.jpeg }
+}
+
+async function hasEmbeddedIccProfile(buf: Buffer): Promise<boolean> {
+  try {
+    const meta = await sharp(buf).metadata()
+    return Boolean(meta.icc && meta.icc.byteLength > 0)
+  }
+  catch {
+    return false
+  }
 }
 
 /** Resize and/or transcode a JXL or raster image using pure-Rust NAPI-RS codecs. */
@@ -371,6 +381,11 @@ export async function transcodeImageBuffer(
   }
 
   const runRasterTarget = async (): Promise<CachedMediaValue> => {
+    // @napi-rs/image strips embedded ICC profiles (e.g. Display-P3 / wide-gamut);
+    // preserve them via sharp.keepIccProfile() whenever a raster source carries one.
+    if (!sourceIsJxl && await hasEmbeddedIccProfile(buf))
+      return encodeSharpTargetFallback(buf, targetFormat, width)
+
     const profile = getRasterQualityProfile(width)
     try {
       const tr = sourceIsJxl ? new Transformer(buf) : new Transformer(buf).rotate()
