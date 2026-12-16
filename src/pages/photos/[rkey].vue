@@ -12,6 +12,7 @@ import {
   extractBlobFormatFromUrl,
   getPhotoPlaceholderStyle,
   getPreferredPhotoUrl,
+  hasPhotoSourceLoaded,
   isAdaptiveImagePath,
   prewarmPhotoUrl,
   resolveLossyImageFormat,
@@ -386,8 +387,13 @@ function syncHeroImagesLoaded() {
     heroFailed.value = false
   if (previewLoaded.value)
     previewFailed.value = false
-  if (imageLoaded.value || previewLoaded.value)
-    schedulePlaceholderSettle()
+  if (imageLoaded.value || previewLoaded.value) {
+    if (placeholderSettleTimer) {
+      clearTimeout(placeholderSettleTimer)
+      placeholderSettleTimer = null
+    }
+    placeholderSettled.value = true
+  }
 }
 
 function resolveCurrentLossyFormat(): LossyAdaptiveImageFormat | undefined {
@@ -421,14 +427,16 @@ function preloadAdjacentHeroImages() {
 }
 
 onMounted(() => {
-  updateRevealThresholds()
+  if (!isNavTransitionActive.value)
+    updateRevealThresholds()
   window.addEventListener('scroll', updateRevealThresholds, { passive: true })
   syncHeroImagesLoaded()
   preloadAdjacentHeroImages()
 })
 
 watch(hasTitleHeader, () => {
-  updateRevealThresholds()
+  if (!isNavTransitionActive.value)
+    updateRevealThresholds()
 })
 
 watch(rkey, () => {
@@ -461,8 +469,10 @@ watch([prevPhoto, nextPhoto, supportsAvif, supportsWebp, preferredLossyFormat, i
 })
 
 watch(isNavTransitionActive, (active) => {
-  if (!active)
+  if (!active) {
+    updateRevealThresholds()
     void nextTick(() => syncHeroImagesLoaded())
+  }
 })
 
 onUnmounted(() => {
@@ -526,7 +536,7 @@ onUnmounted(() => {
             @click="openViewer"
           >
             <div
-              v-if="activePhoto.placeholder && !placeholderSettled"
+              v-if="activePhoto.placeholder && !placeholderSettled && !hasPhotoSourceLoaded(heroSrc, 800) && !hasPhotoSourceLoaded(heroSrc, 1200)"
               :key="`placeholder:${activePhoto.rkey}`"
               aria-hidden="true"
               class="absolute z-0 pointer-events-none transition-opacity duration-300"
@@ -657,7 +667,7 @@ onUnmounted(() => {
           </div>
 
           <CommentSection
-            v-if="targetKey"
+            v-if="targetKey && !isNavTransitionActive"
             :target-key="targetKey"
             :bsky-post-uri="activePhoto.bskyPostUri"
             :bsky-post-cid="activePhoto.bskyPostCid"
@@ -686,12 +696,11 @@ onUnmounted(() => {
 <style scoped>
 .photo-reveal {
   opacity: 0;
-  transform: translate3d(0, 18px, 0);
+  transform: translate3d(0, 14px, 0);
   pointer-events: none;
   transition:
-    opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.56s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: opacity, transform;
+    opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .photo-reveal.is-revealed,

@@ -265,14 +265,14 @@ useSeoMeta({
 .note-thread-item-enter-active,
 .note-thread-item-leave-active {
   transition:
-    grid-template-rows 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    grid-template-rows 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .note-thread-item-enter-active > .note-thread-row-inner,
 .note-thread-item-leave-active > .note-thread-row-inner {
   overflow: hidden;
-  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .note-thread-item-enter-from,
@@ -282,10 +282,10 @@ useSeoMeta({
 }
 
 .note-thread-item-enter-from > .note-thread-row-inner {
-  transform: translateY(-8px);
+  transform: translate3d(0, -6px, 0);
 }
 
 .note-thread-item-leave-to > .note-thread-row-inner {
-  transform: translateY(-4px);
+  transform: translate3d(0, -4px, 0);
 }
 </style>

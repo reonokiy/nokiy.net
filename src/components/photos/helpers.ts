@@ -89,6 +89,32 @@ export function shouldSkipPhotoPreload(): boolean {
 
 const MAX_PREWARMED_PHOTO_URLS = 200
 const prewarmedPhotoUrls = new Set<string>()
+const MAX_LOADED_PHOTO_SOURCES = 400
+const loadedPhotoSources = new Set<string>()
+
+function buildLoadedPhotoKey(src: string, width?: number): string {
+  return width ? `${src}::w=${width}` : src
+}
+
+export function markPhotoSourceLoaded(src?: string, width?: number): void {
+  if (!src || typeof window === 'undefined')
+    return
+  const key = buildLoadedPhotoKey(src, width)
+  if (loadedPhotoSources.has(key))
+    return
+  if (loadedPhotoSources.size >= MAX_LOADED_PHOTO_SOURCES) {
+    const oldest = loadedPhotoSources.values().next().value
+    if (oldest)
+      loadedPhotoSources.delete(oldest)
+  }
+  loadedPhotoSources.add(key)
+}
+
+export function hasPhotoSourceLoaded(src?: string, width?: number): boolean {
+  if (!src || typeof window === 'undefined' || loadedPhotoSources.size === 0)
+    return false
+  return loadedPhotoSources.has(buildLoadedPhotoKey(src, width))
+}
 
 export function prewarmPhotoUrl(url: string): boolean {
   if (!url || typeof window === 'undefined' || typeof Image === 'undefined')

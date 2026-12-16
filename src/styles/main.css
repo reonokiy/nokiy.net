@@ -135,12 +135,12 @@ html:not(.dark) [img-dark] {
 
 @keyframes slide-enter {
   0% {
-    transform: translateY(10px);
+    transform: translate3d(0, 8px, 0);
     opacity: 0;
   }
 
   to {
-    transform: none;
+    transform: translate3d(0, 0, 0);
     opacity: 1;
   }
 }
@@ -148,11 +148,11 @@ html:not(.dark) [img-dark] {
 @media (prefers-reduced-motion: no-preference) {
   html:not(.no-sliding) [slide-enter],
   html:not(.no-sliding) .slide-enter,
-  html:not(.no-sliding) .slide-enter-content > *:not(:has(.table-of-contents)) {
+  html:not(.no-sliding) .slide-enter-content > *:not(.table-of-contents) {
     --enter-stage: 0;
-    --enter-step: 90ms;
+    --enter-step: 45ms;
     --enter-initial: 0ms;
-    animation: slide-enter 1s backwards 1;
+    animation: slide-enter 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards 1;
     animation-delay: calc(var(--enter-initial) + var(--enter-stage) * var(--enter-step));
   }
 
@@ -216,6 +216,14 @@ html:not(.dark) [img-dark] {
   .slide-enter-content > *:nth-child(20) {
     --enter-stage: 20 !important;
   }
+}
+
+/* Freeze underlying element CSS transitions during theme snapshot morph so
+ * toggling html.dark does not trigger dozens of style-recalc frames underneath. */
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+  transition: none !important;
 }
 
 html.theme-transition::view-transition-old(root),
@@ -336,143 +344,83 @@ html.vt-nav[data-vt-photo-gpu='old']::view-transition-old(vt-photo) {
   }
 }
 
-@keyframes vt-push-old-move {
+@keyframes vt-push-old {
   from {
+    opacity: 1;
     transform: translate3d(0, 0, 0);
   }
   to {
-    transform: translate3d(-8px, 0, 0);
+    opacity: 0;
+    transform: translate3d(-12px, 0, 0);
   }
 }
 
-@keyframes vt-push-new-move {
+@keyframes vt-push-new {
   from {
-    transform: translate3d(10px, 0, 0);
+    opacity: 0;
+    transform: translate3d(14px, 0, 0);
   }
   to {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes vt-pop-old-move {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(8px, 0, 0);
-  }
-}
-
-@keyframes vt-pop-new-move {
-  from {
-    transform: translate3d(-10px, 0, 0);
-  }
-  to {
+    opacity: 1;
     transform: translate3d(0, 0, 0);
   }
 }
 
-@keyframes vt-tab-right-old-move {
+@keyframes vt-pop-old {
   from {
+    opacity: 1;
     transform: translate3d(0, 0, 0);
   }
   to {
-    transform: translate3d(-8px, 0, 0);
+    opacity: 0;
+    transform: translate3d(12px, 0, 0);
   }
 }
 
-@keyframes vt-tab-right-new-move {
+@keyframes vt-pop-new {
   from {
-    transform: translate3d(10px, 0, 0);
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
   }
   to {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes vt-tab-left-old-move {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(8px, 0, 0);
-  }
-}
-
-@keyframes vt-tab-left-new-move {
-  from {
-    transform: translate3d(-10px, 0, 0);
-  }
-  to {
+    opacity: 1;
     transform: translate3d(0, 0, 0);
   }
 }
 
-/* Simultaneous overlapping cross-fades prevent any blank-frame flash between old and new snapshots */
-html.vt-nav[data-vt-dir='forward']::view-transition-old(root) {
-  z-index: 1;
-  animation:
-    vt-fade-out 0.14s cubic-bezier(0.25, 1, 0.5, 1) both,
-    vt-push-old-move 0.16s cubic-bezier(0.25, 1, 0.5, 1) both;
-}
-
-html.vt-nav[data-vt-dir='forward']::view-transition-new(root) {
-  z-index: 10;
-  animation:
-    vt-fade-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both,
-    vt-push-new-move 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-html.vt-nav[data-vt-dir='back']::view-transition-old(root) {
-  z-index: 1;
-  animation:
-    vt-fade-out 0.14s cubic-bezier(0.25, 1, 0.5, 1) both,
-    vt-pop-old-move 0.16s cubic-bezier(0.25, 1, 0.5, 1) both;
-}
-
-html.vt-nav[data-vt-dir='back']::view-transition-new(root) {
-  z-index: 10;
-  animation:
-    vt-fade-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both,
-    vt-pop-new-move 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
+/* Simultaneous overlapping single-track GPU cross-fades prevent blank-frame flashes and sub-pixel creep */
+html.vt-nav[data-vt-dir='forward']::view-transition-old(root),
 html.vt-nav[data-vt-dir='tab-right']::view-transition-old(root) {
   z-index: 1;
-  animation:
-    vt-fade-out 0.14s cubic-bezier(0.25, 1, 0.5, 1) both,
-    vt-tab-right-old-move 0.16s cubic-bezier(0.25, 1, 0.5, 1) both;
+  animation: vt-push-old 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+html.vt-nav[data-vt-dir='forward']::view-transition-new(root),
 html.vt-nav[data-vt-dir='tab-right']::view-transition-new(root) {
   z-index: 10;
-  animation:
-    vt-fade-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both,
-    vt-tab-right-new-move 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: vt-push-new 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+html.vt-nav[data-vt-dir='back']::view-transition-old(root),
 html.vt-nav[data-vt-dir='tab-left']::view-transition-old(root) {
   z-index: 1;
-  animation:
-    vt-fade-out 0.14s cubic-bezier(0.25, 1, 0.5, 1) both,
-    vt-tab-left-old-move 0.16s cubic-bezier(0.25, 1, 0.5, 1) both;
+  animation: vt-pop-old 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+html.vt-nav[data-vt-dir='back']::view-transition-new(root),
 html.vt-nav[data-vt-dir='tab-left']::view-transition-new(root) {
   z-index: 10;
-  animation:
-    vt-fade-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both,
-    vt-tab-left-new-move 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: vt-pop-new 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 html.vt-nav[data-vt-dir='filter']::view-transition-old(root) {
   z-index: 1;
-  animation: vt-fade-out 0.14s cubic-bezier(0.25, 1, 0.5, 1) both;
+  animation: vt-fade-out 0.15s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 html.vt-nav[data-vt-dir='filter']::view-transition-new(root) {
   z-index: 10;
-  animation: vt-fade-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: vt-fade-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

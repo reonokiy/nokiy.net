@@ -10,7 +10,7 @@ import { hasActiveDarkOverlay, onDarkOverlayChange } from '~/logics/overlay-stat
 import artDotsShader from './art-dots.wgsl'
 
 const MAX_DPR = 1.5
-const FRAME_INTERVAL_MS = 1000 / 30
+const DOT_SPACING = 15
 const SCROLL_RESUME_DELAY_MS = 140
 const RESIZE_DEBOUNCE_MS = 180
 const SAFARI_URL_BAR_DELTA_PX = 140
@@ -36,6 +36,8 @@ let motionMedia: MediaQueryList | null = null
 
 let viewportWidth = 0
 let viewportHeight = 0
+let gridCols = 1
+let dotCount = 1
 let currentDpr = 1
 let isDark = false
 let isTransitioning = false
@@ -90,7 +92,7 @@ function renderOnce() {
   uniformData[4] = luma
   uniformData[5] = luma
   uniformData[6] = luma
-  uniformData[7] = 0
+  uniformData[7] = gridCols
 
   uniformBuffer.write(uniformData)
 
@@ -113,7 +115,7 @@ function renderOnce() {
   })
   pass.setPipeline(pipeline)
   pass.setBindGroup(0, bindGroup)
-  pass.draw(3)
+  pass.draw(4, dotCount)
   pass.end()
   device.gpu.queue.submit([encoder.finish()])
 }
@@ -127,9 +129,9 @@ function tick(now: number) {
     lastFrameWallTime = now
 
   const delta = now - lastFrameWallTime
-  if (delta >= FRAME_INTERVAL_MS) {
-    elapsedMs += Math.min(delta, 100)
-    lastFrameWallTime = now
+  lastFrameWallTime = now
+  if (delta > 0) {
+    elapsedMs += Math.min(delta, 50)
     renderOnce()
   }
 
@@ -182,6 +184,9 @@ function updateCanvasDimensions(force = false): boolean {
 
   viewportWidth = nextWidth
   viewportHeight = nextHeight
+  gridCols = Math.ceil(viewportWidth / DOT_SPACING) + 2
+  const gridRows = Math.ceil(viewportHeight / DOT_SPACING) + 2
+  dotCount = Math.max(1, gridCols * gridRows)
   currentDpr = nextDpr
 
   const pixelWidth = Math.max(1, Math.round(viewportWidth * currentDpr))
@@ -273,7 +278,7 @@ async function setup() {
 
     const bindGroupLayout = createBindGroupLayout(vgpuDevice, {
       label: 'art-dots-bgl',
-      entries: [bind.uniform(0, ['fragment'])],
+      entries: [bind.uniform(0, ['vertex', 'fragment'])],
     })
     const pipelineLayout = createPipelineLayout(vgpuDevice, {
       label: 'art-dots-pl',
@@ -295,10 +300,24 @@ async function setup() {
       fragment: {
         module: compiledShader.gpu,
         entryPoint: 'fs_main',
-        targets: [{ format }],
+        targets: [{
+          format,
+          blend: {
+            color: {
+              srcFactor: 'one',
+              dstFactor: 'one-minus-src-alpha',
+              operation: 'add',
+            },
+            alpha: {
+              srcFactor: 'one',
+              dstFactor: 'one-minus-src-alpha',
+              operation: 'add',
+            },
+          },
+        }],
       },
       primitive: {
-        topology: 'triangle-list',
+        topology: 'triangle-strip',
       },
     })
 
@@ -352,7 +371,15 @@ async function setup() {
   rootObserver = new MutationObserver(() => {
     const prevDark = isDark
     readRootFlags()
-    syncAnimationLoop(prevDark !== isDark)
+    const themeChanged = prevDark !== isDark
+    if (themeChanged && isTransitioning && !disposed && !document.hidden) {
+      // Redraw synchronously before startViewTransition captures the new root snapshot
+      // so dot color updates cleanly without firing a GPU pass mid-transition.
+      renderOnce()
+      syncAnimationLoop(false)
+      return
+    }
+    syncAnimationLoop(themeChanged)
   })
   rootObserver.observe(document.documentElement, {
     attributes: true,

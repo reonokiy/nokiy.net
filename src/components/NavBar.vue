@@ -74,8 +74,7 @@ onUnmounted(() => {
     type="button"
     title="Scroll to top"
     aria-label="Scroll to top"
-    fixed right-3 bottom-3 w-10 h-10 hover:op100 rounded-full
-    hover-bg-hex-8883 transition duration-300 z-100 print:hidden
+    class="fixed right-3 bottom-3 w-10 h-10 hover:op100 rounded-full hover:bg-hex-8883 transition-[opacity,background-color] duration-200 z-100 print:hidden"
     :class="showBackToTop ? 'op30' : 'op0! pointer-events-none'"
     @click="toTop()"
   >

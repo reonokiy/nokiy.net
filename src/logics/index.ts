@@ -134,8 +134,8 @@ function toggleDark(event: MouseEvent, isDark: Ref<boolean>) {
             : clipPath,
         },
         {
-          duration: 400,
-          easing: 'ease-out',
+          duration: 340,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
           fill: 'forwards',
           pseudoElement: isDark.value
             ? '::view-transition-old(root)'

@@ -16,6 +16,8 @@ import {
   getPhotoPlaceholderStyle,
   getPhotoThumbnailUrl,
   getPreferredPhotoUrl,
+  hasPhotoSourceLoaded,
+  markPhotoSourceLoaded,
   withBlobImageParams,
 } from '../src/components/photos/helpers'
 import { calculateHistogramCompressed } from '../src/components/photos/histogram'
@@ -310,4 +312,28 @@ test('generatePhotoPlaceholder produces a bounded 32px max-edge WebP data URI', 
   assert.equal(meta.format, 'webp')
   assert.equal(meta.width, 16)
   assert.equal(meta.height, 32)
+})
+
+test('markPhotoSourceLoaded tracks loaded widths on client and stays false on SSR', () => {
+  const src = '/api/blob/bafkreitestloaded123'
+  // Node SSR has no window -> always returns false for hydration safety.
+  markPhotoSourceLoaded(src, 800)
+  assert.equal(hasPhotoSourceLoaded(src, 800), false)
+
+  const originalWindow = (globalThis as { window?: unknown }).window
+  try {
+    ;(globalThis as { window?: unknown }).window = {}
+    assert.equal(hasPhotoSourceLoaded(src, 800), false)
+    markPhotoSourceLoaded(src, 800)
+    assert.equal(hasPhotoSourceLoaded(src, 800), true)
+    assert.equal(hasPhotoSourceLoaded(src, 1200), false)
+    markPhotoSourceLoaded(src, 1200)
+    assert.equal(hasPhotoSourceLoaded(src, 1200), true)
+  }
+  finally {
+    if (originalWindow === undefined)
+      delete (globalThis as { window?: unknown }).window
+    else
+      (globalThis as { window?: unknown }).window = originalWindow
+  }
 })

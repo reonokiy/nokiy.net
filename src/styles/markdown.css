@@ -175,7 +175,7 @@ html.dark .prose .mermaid-source {
   font-weight: inherit;
   text-decoration: none;
   border-bottom: 1px solid rgba(125, 125, 125, 0.3);
-  transition: border 0.3s ease-in-out;
+  transition: border-color 0.2s ease;
 }
 
 .prose a:not(.note-link-card):not(.smart-link):not(.note-hashtag):not(.note-reply-quote):not(.note-file-pill):hover {
@@ -222,7 +222,7 @@ html.dark .prose {
 }
 
 a.item {
-  transition: 0.2s all ease-out;
+  transition: opacity 0.18s ease-out;
   text-decoration: none;
   border-bottom: none !important;
   opacity: 0.6;
@@ -314,14 +314,14 @@ h6:focus .header-anchor {
 }
 
 .table-of-contents-anchor {
-  --uno: 'mx2 w-7 h-7 text-lg flex items-center justify-center bg-base rounded-sm text-hex-8887 border border-base md:border-transparent transition duration-400';
+  --uno: 'mx2 w-7 h-7 text-lg flex items-center justify-center bg-base rounded-sm text-hex-8887 border border-base md:border-transparent transition-colors duration-300';
 }
 
 .table-of-contents > ul {
   text-overflow: ellipsis;
   height: 100%;
   overflow-y: auto;
-  --uno: rounded op0 mt-1 pb-5 transition duration-700;
+  --uno: rounded op0 mt-1 pb-5 transition-opacity duration-300;
 }
 
 *:hover > .table-of-contents > .table-of-contents-anchor,
@@ -348,7 +348,7 @@ h6:focus .header-anchor {
 }
 
 .table-of-contents ul > li > a {
-  --uno: op75 hover-op100 transition;
+  --uno: op75 hover-op100 transition-opacity;
 }
 
 .code-wrap .line {
@@ -362,7 +362,7 @@ h6:focus .header-anchor {
   transform: translateY(3px);
   line-height: 100%;
   color: var(--fg-light) !important;
-  --uno: gap-1 transition rounded px1.5 py1 important-border-0 font-condensed;
+  --uno: gap-1 transition-colors rounded px1.5 py1 important-border-0 font-condensed;
 }
 
 .markdown-magic-link:hover {
@@ -396,7 +396,7 @@ h6:focus .header-anchor {
   background-color: #8881;
   width: calc(100% + 48px);
   display: inline-block;
-  transition: background-color 0.5s;
+  transition: background-color 0.2s ease;
   margin: 0px -24px;
   padding: 0px 24px;
 }

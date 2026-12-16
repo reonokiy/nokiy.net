@@ -6,7 +6,7 @@ import IconPrev from '~icons/ri/arrow-left-s-line'
 import IconNext from '~icons/ri/arrow-right-s-line'
 import IconAttachment from '~icons/ri/attachment-2'
 import IconClose from '~icons/ri/close-line'
-import { getPhotoPlaceholderStyle, withBlobImageParams } from '~/components/photos/helpers'
+import { getPhotoPlaceholderStyle, hasPhotoSourceLoaded, withBlobImageParams } from '~/components/photos/helpers'
 import { isValidRectInViewport, prefersReducedMotion, runLightboxCloseFlip, runLightboxOpenFlip } from '~/logics/lightbox-flip'
 import { acquireDarkOverlay } from '~/logics/overlay-state'
 import { beginExclusiveTransition } from '~/logics/view-transition'
@@ -508,7 +508,7 @@ onMounted(() => {
       @click.stop.prevent="openLightbox(0)"
     >
       <div
-        v-if="images[0]!.placeholder && !settledCids[images[0]!.cid]"
+        v-if="images[0]!.placeholder && !settledCids[images[0]!.cid] && !hasPhotoSourceLoaded(images[0]!.url, 1200)"
         aria-hidden="true"
         class="absolute z-0 pointer-events-none transition-opacity duration-200"
         :class="loadedCids[images[0]!.cid] ? 'opacity-0' : 'opacity-100'"
@@ -545,7 +545,7 @@ onMounted(() => {
         @click.stop.prevent="openLightbox(idx)"
       >
         <div
-          v-if="img.placeholder && !settledCids[img.cid]"
+          v-if="img.placeholder && !settledCids[img.cid] && !hasPhotoSourceLoaded(img.url, images.length <= 2 ? 1200 : 800)"
           aria-hidden="true"
           class="absolute z-0 pointer-events-none transition-opacity duration-200"
           :class="loadedCids[img.cid] ? 'opacity-0' : 'opacity-100'"
@@ -689,7 +689,7 @@ onMounted(() => {
             <button
               type="button"
               aria-label="Close lightbox"
-              class="fixed top-4 right-4 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition"
+              class="fixed top-4 right-4 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition-colors duration-150"
               @click="closeLightbox"
             >
               <IconClose class="w-5 h-5" aria-hidden="true" />
@@ -699,7 +699,7 @@ onMounted(() => {
               v-if="images.length > 1"
               type="button"
               aria-label="Previous image"
-              class="fixed left-3 sm:left-6 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition"
+              class="fixed left-3 sm:left-6 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition-colors duration-150"
               @click="stepLightbox(-1)"
             >
               <IconPrev class="w-5 h-5" aria-hidden="true" />
@@ -709,7 +709,7 @@ onMounted(() => {
               v-if="images.length > 1"
               type="button"
               aria-label="Next image"
-              class="fixed right-3 sm:right-6 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition"
+              class="fixed right-3 sm:right-6 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition-colors duration-150"
               @click="stepLightbox(1)"
             >
               <IconNext class="w-5 h-5" aria-hidden="true" />

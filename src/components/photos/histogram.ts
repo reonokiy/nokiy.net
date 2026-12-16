@@ -218,12 +218,25 @@ export function drawHistogramToCanvas(
   const chartHeight = Math.max(0, logicalHeight - padding * 2)
   const { palette } = options
   const isMultiply = palette.compositeOperation === 'multiply'
+  const chartBottom = padding + chartHeight
+
+  const createChannelGradient = (color: string, topAlpha: number, bottomAlpha: number) => {
+    const gradient = ctx.createLinearGradient(0, padding, 0, chartBottom)
+    gradient.addColorStop(0, applyColorAlpha(color, topAlpha))
+    gradient.addColorStop(1, applyColorAlpha(color, bottomAlpha))
+    return gradient
+  }
+
+  const rgbTop = isMultiply ? 0.62 : 0.78
+  const rgbBottom = isMultiply ? 0.18 : 0.24
+  const grayGradient = createChannelGradient(palette.gray, isMultiply ? 0.22 : 0.28, isMultiply ? 0.06 : 0.08)
+  const redGradient = createChannelGradient(palette.red, rgbTop, rgbBottom)
+  const greenGradient = createChannelGradient(palette.green, rgbTop, rgbBottom)
+  const blueGradient = createChannelGradient(palette.blue, rgbTop, rgbBottom)
 
   const drawChannelBars = (
     data: number[],
-    color: string,
-    topAlpha: number,
-    bottomAlpha: number,
+    fillStyle: CanvasGradient,
     progress: number,
   ) => {
     if (maxCount === 0 || chartWidth <= 0 || chartHeight <= 0)
@@ -231,6 +244,9 @@ export function drawHistogramToCanvas(
 
     const barWidth = chartWidth / data.length
     const visibleWidth = Math.max(1, barWidth * 0.82)
+    const maxRadius = Math.min(visibleWidth / 2, 1.5)
+    ctx.fillStyle = fillStyle
+    ctx.beginPath()
     for (let i = 0; i < data.length; i++) {
       const value = data[i] ?? 0
       if (value <= 0)
@@ -240,17 +256,11 @@ export function drawHistogramToCanvas(
         continue
 
       const x = padding + i * barWidth
-      const y = padding + chartHeight - barHeight
-      const gradient = ctx.createLinearGradient(0, y, 0, padding + chartHeight)
-      gradient.addColorStop(0, applyColorAlpha(color, topAlpha))
-      gradient.addColorStop(1, applyColorAlpha(color, bottomAlpha))
-
-      ctx.fillStyle = gradient
-      const radius = Math.min(visibleWidth / 2, 1.5, barHeight / 2)
-      ctx.beginPath()
+      const y = chartBottom - barHeight
+      const radius = Math.min(maxRadius, barHeight / 2)
       ctx.roundRect(x, y, visibleWidth, barHeight, [radius, radius, 0, 0])
-      ctx.fill()
     }
+    ctx.fill()
   }
 
   const renderFrame = (progress: number) => {
@@ -261,21 +271,19 @@ export function drawHistogramToCanvas(
 
     ctx.lineWidth = 0.5
     ctx.strokeStyle = palette.grid
+    ctx.beginPath()
     for (let i = 1; i <= 3; i++) {
       const lineY = Math.round(padding + (chartHeight / 4) * i) + 0.5
-      ctx.beginPath()
       ctx.moveTo(padding, lineY)
       ctx.lineTo(logicalWidth - padding, lineY)
-      ctx.stroke()
     }
+    ctx.stroke()
 
-    drawChannelBars(histogram.gray, palette.gray, isMultiply ? 0.22 : 0.28, isMultiply ? 0.06 : 0.08, progress)
+    drawChannelBars(histogram.gray, grayGradient, progress)
     ctx.globalCompositeOperation = palette.compositeOperation
-    const rgbTop = isMultiply ? 0.62 : 0.78
-    const rgbBottom = isMultiply ? 0.18 : 0.24
-    drawChannelBars(histogram.red, palette.red, rgbTop, rgbBottom, progress)
-    drawChannelBars(histogram.green, palette.green, rgbTop, rgbBottom, progress)
-    drawChannelBars(histogram.blue, palette.blue, rgbTop, rgbBottom, progress)
+    drawChannelBars(histogram.red, redGradient, progress)
+    drawChannelBars(histogram.green, greenGradient, progress)
+    drawChannelBars(histogram.blue, blueGradient, progress)
     ctx.globalCompositeOperation = 'source-over'
   }
 
@@ -290,7 +298,7 @@ export function drawHistogramToCanvas(
   let rafId: number | null = null
   let cancelled = false
   const startTime = performance.now()
-  const duration = 500
+  const duration = 380
 
   const cancel = () => {
     cancelled = true

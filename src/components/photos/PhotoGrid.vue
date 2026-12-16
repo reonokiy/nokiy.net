@@ -10,6 +10,7 @@ import {
   getPhotoAspectStyle,
   getPhotoPlaceholderStyle,
   getPreferredPhotoUrl,
+  hasPhotoSourceLoaded,
   isAdaptiveImagePath,
   prewarmPhotoUrl,
   resolveLossyImageFormat,
@@ -77,7 +78,7 @@ function prewarmPhotoHero(photo: PhotoItem) {
       @focus="prewarmPhotoHero(photo)"
     >
       <div
-        v-if="photo.placeholder && !settledRkeys[photo.rkey]"
+        v-if="photo.placeholder && !settledRkeys[photo.rkey] && !hasPhotoSourceLoaded(photo.url || photo.originalUrl, 800)"
         aria-hidden="true"
         class="absolute z-0 pointer-events-none transition-opacity duration-200"
         :class="loadedRkeys[photo.rkey] ? 'opacity-0' : 'opacity-100'"
@@ -92,8 +93,8 @@ function prewarmPhotoHero(photo: PhotoItem) {
         :height="photo.height"
         :data-photo-index="idx"
         :loading="idx < 4 || isPhotoTarget('photo', photo) ? 'eager' : 'lazy'"
-        :decoding="isPhotoTarget('photo', photo) ? 'sync' : 'async'"
-        img-class="block w-full h-full relative z-1 object-cover transition duration-300 group-hover:scale-102"
+        decoding="async"
+        img-class="block w-full h-full relative z-1 object-cover transition-transform duration-300 ease-out group-hover:scale-102"
         @load="markLoaded(photo.rkey)"
         @error="markLoaded(photo.rkey)"
       />

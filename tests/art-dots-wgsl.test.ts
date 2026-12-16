@@ -23,8 +23,9 @@ test('art-dots.wgsl resolves @vgpu/wgsl-std imports cleanly with zero diagnostic
   assert.deepEqual(resolved.diagnostics, [])
   assert.match(resolved.wgsl, /\bfn\s+vs_main\b/)
   assert.match(resolved.wgsl, /\bfn\s+fs_main\b/)
+  assert.match(resolved.wgsl, /@builtin\(instance_index\)/)
   assert.match(resolved.wgsl, /@group\(0\)\s*@binding\(0\)\s*var<uniform>/)
-  assert.ok(resolved.wgsl.length > 500, 'resolved WGSL should inline simplex3d/hash2/fullscreen helpers')
+  assert.ok(resolved.wgsl.length > 500, 'resolved WGSL should inline simplex3d/hash2 helpers')
 
   const source = await readFile(ART_DOTS_WGSL_PATH, 'utf8')
   const viteModule = await transformWgsl(source, ART_DOTS_WGSL_PATH, { minify: true })

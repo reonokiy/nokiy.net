@@ -13,6 +13,7 @@ import {
   extractBlobFormatFromUrl,
   getPhotoPlaceholderStyle,
   getPreferredPhotoUrl,
+  hasPhotoSourceLoaded,
   isAdaptiveImagePath,
   prewarmPhotoUrl,
   resolveLossyImageFormat,
@@ -608,6 +609,15 @@ function handlePreviewError(rkey: string) {
   failedPreviewRkeys.value[rkey] = true
 }
 
+function settlePlaceholderImmediately(rkey: string) {
+  const timer = placeholderSettleTimers.get(rkey)
+  if (timer) {
+    clearTimeout(timer)
+    placeholderSettleTimers.delete(rkey)
+  }
+  settledPlaceholderRkeys.value[rkey] = true
+}
+
 function syncViewerImagesLoaded() {
   const rkey = currentPhoto.value?.rkey
   if (!rkey)
@@ -616,13 +626,13 @@ function syncViewerImagesLoaded() {
   if (fullEl?.complete && fullEl.naturalWidth > 0) {
     loadedFullRkeys.value[rkey] = true
     failedFullRkeys.value[rkey] = false
-    schedulePlaceholderSettle(rkey)
+    settlePlaceholderImmediately(rkey)
   }
   const previewEl = viewerPreviewEl.value
   if (previewEl?.complete && previewEl.naturalWidth > 0) {
     loadedPreviewRkeys.value[rkey] = true
     failedPreviewRkeys.value[rkey] = false
-    schedulePlaceholderSettle(rkey)
+    settlePlaceholderImmediately(rkey)
   }
 }
 
@@ -878,7 +888,7 @@ onUnmounted(() => {
                   :style="viewerFrameStyle"
                 >
                   <div
-                    v-if="currentPhoto.placeholder && !settledPlaceholderRkeys[currentPhoto.rkey]"
+                    v-if="currentPhoto.placeholder && !settledPlaceholderRkeys[currentPhoto.rkey] && !hasPhotoSourceLoaded(viewerPreviewSrc, 1200) && !hasPhotoSourceLoaded(viewerFullSrc, 2400)"
                     aria-hidden="true"
                     class="absolute z-0 pointer-events-none transition-opacity duration-200"
                     :class="currentPreviewLoaded || currentFullLoaded || currentFullFailed ? 'opacity-0' : 'opacity-100'"
@@ -945,7 +955,7 @@ onUnmounted(() => {
             <button
               type="button"
               aria-label="Close photo viewer"
-              class="fixed top-4 right-4 z-30 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition"
+              class="fixed top-4 right-4 z-30 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition-colors duration-150"
               @pointerdown.stop
               @click="emit('close')"
             >
@@ -956,7 +966,7 @@ onUnmounted(() => {
               v-if="photos.length > 1 && hasPrevious && !isZoomed"
               type="button"
               aria-label="Previous photo"
-              class="fixed left-3 sm:left-6 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition"
+              class="fixed left-3 sm:left-6 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition-colors duration-150"
               @pointerdown.stop
               @click="goPrevious"
             >
@@ -967,7 +977,7 @@ onUnmounted(() => {
               v-if="photos.length > 1 && hasNext && !isZoomed"
               type="button"
               aria-label="Next photo"
-              class="fixed right-3 sm:right-6 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition"
+              class="fixed right-3 sm:right-6 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border-0 cursor-pointer pointer-events-auto transition-colors duration-150"
               @pointerdown.stop
               @click="goNext"
             >

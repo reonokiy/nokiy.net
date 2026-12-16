@@ -162,10 +162,14 @@ export function runLightboxOpenFlip(options: RunLightboxOpenOptions): RunningFli
     ? computeLightboxFlipKeyframes(sourceRect, targetRect)
     : null
 
-  const animations: Animation[] = []
   const prevFrameWillChange = frameEl.style.willChange
   const prevBackdropWillChange = backdropEl?.style.willChange ?? ''
   const prevControlsWillChange = controlsEl?.style.willChange ?? ''
+  const prevFrameTransform = frameEl.style.transform
+  const prevFrameClipPath = frameEl.style.clipPath
+  const prevFrameOpacity = frameEl.style.opacity
+  const prevBackdropOpacity = backdropEl?.style.opacity ?? ''
+  const prevControlsOpacity = controlsEl?.style.opacity ?? ''
 
   frameEl.style.willChange = flip?.isCropped ? 'transform, clip-path' : 'transform, opacity'
   if (backdropEl)
@@ -173,61 +177,136 @@ export function runLightboxOpenFlip(options: RunLightboxOpenOptions): RunningFli
   if (controlsEl)
     controlsEl.style.willChange = 'opacity'
 
+  // Hold the initial inverted pose synchronously on frame 0 while the newly mounted
+  // Teleport DOM commits and promotes GPU layers, then launch WAAPI on the next rAF
+  // so frame 1 of the morph starts cleanly with zero skipped opening frames.
   if (flip) {
-    const startFrame: Keyframe = flip.isCropped
-      ? { transform: flip.fromTransform, clipPath: flip.fromClipPath }
-      : { transform: flip.fromTransform }
-    const endFrame: Keyframe = flip.isCropped
-      ? { transform: flip.toTransform, clipPath: flip.toClipPath }
-      : { transform: flip.toTransform }
-
-    animations.push(frameEl.animate([startFrame, endFrame], {
-      duration: OPEN_DURATION_MS,
-      easing: MORPH_EASING,
-    }))
+    frameEl.style.transform = flip.fromTransform
+    if (flip.isCropped && flip.fromClipPath)
+      frameEl.style.clipPath = flip.fromClipPath
   }
   else {
-    animations.push(frameEl.animate(
-      [
-        { opacity: 0, transform: 'translate3d(0, 10px, 0) scale(0.97)' },
-        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
-      ],
-      {
-        duration: BACKDROP_OPEN_DURATION_MS,
-        easing: FADE_EASING,
-      },
-    ))
+    frameEl.style.opacity = '0'
+    frameEl.style.transform = 'translate3d(0, 10px, 0) scale(0.97)'
+  }
+  if (backdropEl)
+    backdropEl.style.opacity = '0'
+  if (controlsEl)
+    controlsEl.style.opacity = '0'
+
+  const restoreStartInlineStyles = () => {
+    frameEl.style.transform = prevFrameTransform
+    frameEl.style.clipPath = prevFrameClipPath
+    frameEl.style.opacity = prevFrameOpacity
+    if (backdropEl)
+      backdropEl.style.opacity = prevBackdropOpacity
+    if (controlsEl)
+      controlsEl.style.opacity = prevControlsOpacity
   }
 
-  if (backdropEl) {
-    animations.push(backdropEl.animate(
-      [{ opacity: 0 }, { opacity: 1 }],
-      {
-        duration: BACKDROP_OPEN_DURATION_MS,
-        easing: FADE_EASING,
-      },
-    ))
-  }
-
-  if (controlsEl) {
-    animations.push(controlsEl.animate(
-      [{ opacity: 0 }, { opacity: 1 }],
-      {
-        duration: 180,
-        delay: 70,
-        easing: FADE_EASING,
-        fill: 'backwards',
-      },
-    ))
-  }
-
-  return waitAnimations(animations, () => {
+  const restoreAllStyles = () => {
+    restoreStartInlineStyles()
     frameEl.style.willChange = prevFrameWillChange
     if (backdropEl)
       backdropEl.style.willChange = prevBackdropWillChange
     if (controlsEl)
       controlsEl.style.willChange = prevControlsWillChange
+  }
+
+  const startAnimations = (): Animation[] => {
+    restoreStartInlineStyles()
+    const animations: Animation[] = []
+
+    if (flip) {
+      const startFrame: Keyframe = flip.isCropped
+        ? { transform: flip.fromTransform, clipPath: flip.fromClipPath }
+        : { transform: flip.fromTransform }
+      const endFrame: Keyframe = flip.isCropped
+        ? { transform: flip.toTransform, clipPath: flip.toClipPath }
+        : { transform: flip.toTransform }
+
+      animations.push(frameEl.animate([startFrame, endFrame], {
+        duration: OPEN_DURATION_MS,
+        easing: MORPH_EASING,
+      }))
+    }
+    else {
+      animations.push(frameEl.animate(
+        [
+          { opacity: 0, transform: 'translate3d(0, 10px, 0) scale(0.97)' },
+          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+        ],
+        {
+          duration: BACKDROP_OPEN_DURATION_MS,
+          easing: FADE_EASING,
+        },
+      ))
+    }
+
+    if (backdropEl) {
+      animations.push(backdropEl.animate(
+        [{ opacity: 0 }, { opacity: 1 }],
+        {
+          duration: BACKDROP_OPEN_DURATION_MS,
+          easing: FADE_EASING,
+        },
+      ))
+    }
+
+    if (controlsEl) {
+      animations.push(controlsEl.animate(
+        [{ opacity: 0 }, { opacity: 1 }],
+        {
+          duration: 180,
+          delay: 70,
+          easing: FADE_EASING,
+          fill: 'backwards',
+        },
+      ))
+    }
+
+    return animations
+  }
+
+  if (typeof requestAnimationFrame !== 'function') {
+    return waitAnimations(startAnimations(), restoreAllStyles)
+  }
+
+  let cancelled = false
+  let inner: RunningFlipAnimation | null = null
+  let rafId: number | null = null
+  let resolveFinished!: () => void
+  const finished = new Promise<void>((resolve) => {
+    resolveFinished = resolve
   })
+
+  rafId = requestAnimationFrame(() => {
+    rafId = null
+    if (cancelled) {
+      restoreAllStyles()
+      resolveFinished()
+      return
+    }
+    inner = waitAnimations(startAnimations(), restoreAllStyles)
+    void inner.finished.then(resolveFinished)
+  })
+
+  return {
+    finished,
+    cancel: () => {
+      if (cancelled)
+        return
+      cancelled = true
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId)
+        rafId = null
+        restoreAllStyles()
+        resolveFinished()
+        return
+      }
+      inner?.cancel()
+    },
+  }
 }
 
 export interface RunLightboxCloseOptions {

@@ -15,6 +15,10 @@ export default defineNuxtConfig({
     // Custom view-transitions.client.ts owns document.startViewTransition so Safari swipe-back,
     // scroll synchronization, and same-path filter transitions stay strictly coordinated.
     viewTransition: false,
+    // Disable Nuxt's beforeResolve navigationRepaint guard: it registers inside onNuxtReady
+    // (after our startViewTransition freezes rAF), causing a deterministic 100ms timeout stall
+    // on every single route navigation.
+    navigationRepaint: false,
     appManifest: false,
   },
   telemetry: false,

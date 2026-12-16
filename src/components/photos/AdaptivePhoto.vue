@@ -3,7 +3,7 @@ import type { CSSProperties } from 'vue'
 import type { AdaptiveImageFormat } from '#shared/atproto'
 import type { LossyAdaptiveImageFormat } from './helpers'
 import { useImageFormatSupport } from '~/logics/image-support'
-import { extractBlobFormatFromUrl, getPhotoAdaptiveSources } from './helpers'
+import { extractBlobFormatFromUrl, getPhotoAdaptiveSources, markPhotoSourceLoaded } from './helpers'
 
 defineOptions({
   inheritAttrs: false,
@@ -43,6 +43,7 @@ const lastObservedFormat = useState<AdaptiveImageFormat | undefined>('adaptive-p
 const lastObservedLossyFormat = useState<LossyAdaptiveImageFormat | undefined>('adaptive-photo-lossy-format', () => undefined)
 
 function handleLoad(event: Event) {
+  markPhotoSourceLoaded(props.src, props.blobWidth)
   const detected = extractBlobFormatFromUrl(imgRef.value?.currentSrc)
   if (detected) {
     if (props.lossless)

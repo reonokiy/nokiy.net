@@ -481,17 +481,13 @@ export default defineNuxtPlugin((nuxtApp) => {
         }
         else if (newHero && newRect) {
           if (canUseGpuPhotoTransform(activeOldHeroRect, newRect)) {
-            if (hasDecodedImage(newHero)) {
-              activeNewHeroRect = newRect
+            activeNewHeroRect = newRect
+            if (hasDecodedImage(newHero))
               document.documentElement.dataset.vtPhotoGpu = 'new'
-            }
-            else if (activeOldHeroDecoded) {
-              activeNewHeroRect = newRect
+            else if (activeOldHeroDecoded)
               document.documentElement.dataset.vtPhotoGpu = 'old'
-            }
-            else if (activeNavDir === 'back') {
-              await waitForHeroElementImage(newHero, 24)
-            }
+            else
+              document.documentElement.dataset.vtPhotoGpu = 'new'
           }
           else if (activeNavDir === 'back') {
             await waitForHeroElementImage(newHero, 24)

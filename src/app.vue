@@ -429,7 +429,7 @@ onUnmounted(() => {
     <SubNav v-if="showSubNav" class="vt-sub-nav" />
     <AdminNav v-else-if="showAdminNav" class="vt-admin-nav" />
     <NuxtPage />
-    <Footer :key="normalizedPath" />
+    <Footer />
   </main>
   <Transition :name="imageDialogTransitionName" :css="!isImageTransitioning">
     <div

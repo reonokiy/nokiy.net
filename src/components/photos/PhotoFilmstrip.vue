@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PhotoItem } from '#shared/atproto'
-import { getPhotoPlaceholderStyle } from './helpers'
+import { getPhotoPlaceholderStyle, hasPhotoSourceLoaded } from './helpers'
 
 const props = withDefaults(defineProps<{
   photos: PhotoItem[]
@@ -17,26 +17,35 @@ const emit = defineEmits<{
 const scrollContainerRef = ref<HTMLDivElement>()
 const loadedRkeys = ref<Record<string, boolean>>({})
 let resizeObserver: ResizeObserver | null = null
+let scrollRafId: number | null = null
 
 function markLoaded(rkey: string) {
   loadedRkeys.value[rkey] = true
 }
 
-async function scrollToActiveThumbnail() {
+function scheduleScrollToActiveThumbnail(instant = false) {
   if (!import.meta.client)
     return
-  await nextTick()
-  const container = scrollContainerRef.value
-  if (!container)
-    return
-  const activeEl = container.children[props.currentIndex] as HTMLElement | undefined
-  if (!activeEl)
-    return
+  if (scrollRafId !== null)
+    cancelAnimationFrame(scrollRafId)
+  scrollRafId = requestAnimationFrame(() => {
+    scrollRafId = null
+    const container = scrollContainerRef.value
+    if (!container)
+      return
+    const activeEl = container.children[props.currentIndex] as HTMLElement | undefined
+    if (!activeEl)
+      return
 
-  const targetLeft = activeEl.offsetLeft - container.clientWidth / 2 + activeEl.clientWidth / 2
-  container.scrollTo({
-    left: Math.max(0, targetLeft),
-    behavior: 'smooth',
+    const targetLeft = Math.max(0, activeEl.offsetLeft - container.clientWidth / 2 + activeEl.clientWidth / 2)
+    if (instant) {
+      container.scrollLeft = targetLeft
+      return
+    }
+    container.scrollTo({
+      left: targetLeft,
+      behavior: 'smooth',
+    })
   })
 }
 
@@ -50,11 +59,11 @@ function onWheel(event: WheelEvent) {
 }
 
 watch(() => props.currentIndex, () => {
-  void scrollToActiveThumbnail()
+  scheduleScrollToActiveThumbnail(false)
 })
 
 watch(() => props.photos.length, () => {
-  void scrollToActiveThumbnail()
+  scheduleScrollToActiveThumbnail(true)
 })
 
 onMounted(() => {
@@ -66,15 +75,19 @@ onMounted(() => {
 
   if (typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(() => {
-      void scrollToActiveThumbnail()
+      scheduleScrollToActiveThumbnail(true)
     })
     resizeObserver.observe(container)
   }
 
-  void scrollToActiveThumbnail()
+  scheduleScrollToActiveThumbnail(true)
 })
 
 onUnmounted(() => {
+  if (scrollRafId !== null) {
+    cancelAnimationFrame(scrollRafId)
+    scrollRafId = null
+  }
   scrollContainerRef.value?.removeEventListener('wheel', onWheel)
   resizeObserver?.disconnect()
   resizeObserver = null
@@ -107,7 +120,7 @@ onUnmounted(() => {
         @click="emit('select', idx)"
       >
         <div
-          v-if="photo.placeholder && !loadedRkeys[photo.rkey]"
+          v-if="photo.placeholder && !loadedRkeys[photo.rkey] && !hasPhotoSourceLoaded(photo.url || photo.originalUrl, 400)"
           aria-hidden="true"
           class="absolute pointer-events-none"
           :style="getPhotoPlaceholderStyle(photo, { compact: true })"
