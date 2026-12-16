@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { CSSProperties } from 'vue'
+import type { AdaptiveImageFormat } from '#shared/atproto'
+import type { LossyAdaptiveImageFormat } from './helpers'
 import { useImageFormatSupport } from '~/logics/image-support'
 import { extractBlobFormatFromUrl, getPhotoAdaptiveSources } from './helpers'
 
@@ -16,8 +18,11 @@ const props = withDefaults(defineProps<{
   height?: number
   loading?: 'eager' | 'lazy'
   decoding?: 'sync' | 'async' | 'auto'
+  fetchpriority?: 'high' | 'low' | 'auto'
   draggable?: boolean
+  ariaHidden?: boolean
   dataPhotoIndex?: number
+  dataPhotoLayer?: string
   imgClass?: string | string[] | Record<string, boolean>
   imgStyle?: CSSProperties
 }>(), {
@@ -34,13 +39,16 @@ const sources = computed(() => getPhotoAdaptiveSources(props.src, props.blobWidt
 const isAdaptiveBlob = computed(() => Boolean(sources.value.jxl || sources.value.avif || sources.value.webp))
 const { supportsJxl } = useImageFormatSupport()
 
-const lastObservedFormat = useState<'jxl' | 'avif' | 'webp' | 'jpeg' | undefined>('adaptive-photo-format', () => undefined)
+const lastObservedFormat = useState<AdaptiveImageFormat | undefined>('adaptive-photo-format', () => undefined)
+const lastObservedLossyFormat = useState<LossyAdaptiveImageFormat | undefined>('adaptive-photo-lossy-format', () => undefined)
 
 function handleLoad(event: Event) {
-  if (props.lossless) {
-    const detected = extractBlobFormatFromUrl(imgRef.value?.currentSrc)
-    if (detected)
+  const detected = extractBlobFormatFromUrl(imgRef.value?.currentSrc)
+  if (detected) {
+    if (props.lossless)
       lastObservedFormat.value = detected
+    if (detected !== 'jxl')
+      lastObservedLossyFormat.value = detected
   }
   emit('load', event)
 }
@@ -68,12 +76,15 @@ defineExpose({
       ref="imgRef"
       :src="sources.jxl && supportsJxl === true ? sources.jxl : sources.fallback"
       :alt="alt"
+      :aria-hidden="ariaHidden ? 'true' : undefined"
       :width="width"
       :height="height"
       :loading="loading"
       :decoding="decoding"
+      :fetchpriority="fetchpriority"
       :draggable="draggable"
       :data-photo-index="dataPhotoIndex"
+      :data-photo-layer="dataPhotoLayer"
       :class="imgClass"
       :style="imgStyle"
       @load="handleLoad"
@@ -85,12 +96,15 @@ defineExpose({
     ref="imgRef"
     :src="sources.fallback"
     :alt="alt"
+    :aria-hidden="ariaHidden ? 'true' : undefined"
     :width="width"
     :height="height"
     :loading="loading"
     :decoding="decoding"
+    :fetchpriority="fetchpriority"
     :draggable="draggable"
     :data-photo-index="dataPhotoIndex"
+    :data-photo-layer="dataPhotoLayer"
     :class="imgClass"
     :style="imgStyle"
     @load="handleLoad"

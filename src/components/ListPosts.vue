@@ -4,7 +4,13 @@ import type { Post } from '~/types'
 import IconChat from '~icons/ri/chat-1-line'
 import IconAlert from '~icons/ri/error-warning-line'
 import { formatDate } from '~/logics'
-import { getPayloadCachedData } from '~/logics/cache'
+import {
+  extractPostSlug,
+  getPayloadCachedData,
+  prefetchPostDetail,
+  recordCacheFresh,
+  revalidateIfStale,
+} from '~/logics/cache'
 
 const props = defineProps<{
   type?: string
@@ -13,9 +19,12 @@ const props = defineProps<{
 }>()
 
 const NuxtLink = resolveComponent('NuxtLink')
+const nuxtApp = useNuxtApp()
+const POSTS_STALE_MS = 60_000
+const cacheKey = computed(() => `posts-list:${props.type || 'blog'}`)
 
 const { data: catalog, status, error, refresh } = await useFetch<{ items: PostSummary[] }>('/api/posts', {
-  key: () => `posts-list:${props.type || 'blog'}`,
+  key: () => cacheKey.value,
   lazy: true,
   getCachedData: getPayloadCachedData,
   query: computed(() => ({ type: props.type || 'blog' })),
@@ -44,9 +53,47 @@ const isLoading = computed(() =>
   && (status.value === 'pending' || status.value === 'idle'),
 )
 
+let lastStatusKey = cacheKey.value
+watch(status, (next, prev) => {
+  const currentKey = cacheKey.value
+  const sameKey = currentKey === lastStatusKey
+  lastStatusKey = currentKey
+  if (sameKey && prev === 'pending' && next === 'success' && !error.value && catalog.value)
+    recordCacheFresh(currentKey, catalog.value)
+}, { flush: 'sync' })
+
+function maybeRevalidate(key = cacheKey.value) {
+  if (props.posts || !catalog.value || status.value === 'pending')
+    return
+  void revalidateIfStale(key, async () => {
+    if (cacheKey.value !== key)
+      return false
+    await refresh()
+    return !error.value
+  }, POSTS_STALE_MS)
+}
+
+onMounted(() => {
+  maybeRevalidate()
+})
+
+watch(cacheKey, (nextKey) => {
+  if (!import.meta.client)
+    return
+  void nextTick(() => maybeRevalidate(nextKey))
+})
+
+function warmPostDetail(post: Post) {
+  if (post.path.includes('://') || !post.path.startsWith('/posts/'))
+    return
+  const slug = extractPostSlug(post.path)
+  if (slug)
+    void prefetchPostDetail(slug, nuxtApp)
+}
+
 useIntervalFn(() => {
-  if (document.visibilityState === 'visible')
-    refresh()
+  if (!props.posts && document.visibilityState === 'visible')
+    void refresh()
 }, 30_000)
 
 const getYear = (a: Date | string | number) => new Date(a).getUTCFullYear()
@@ -113,6 +160,9 @@ function getGroupName(p: Post) {
           :is="route.path.includes('://') ? 'a' : NuxtLink"
           v-bind="getPostLinkProps(route)"
           class="item block font-normal mb-6 mt-2 no-underline"
+          @pointerenter="warmPostDetail(route)"
+          @pointerdown="warmPostDetail(route)"
+          @focus="warmPostDetail(route)"
         >
           <li class="no-underline" flex="~ col md:row gap-2 md:items-center">
             <div class="title text-lg leading-1.2em" flex="~ gap-2 wrap">

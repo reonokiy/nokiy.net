@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { CSSProperties } from 'vue'
-import type { AdaptiveImageFormat, PhotoItem, SiteRuntimeConfig } from '#shared/atproto'
+import type { PhotoItem, SiteRuntimeConfig } from '#shared/atproto'
+import type { LossyAdaptiveImageFormat } from '~/components/photos/helpers'
 import IconArrowLeft from '~icons/ri/arrow-left-s-line'
 import IconArrowRight from '~icons/ri/arrow-right-s-line'
 import IconBluesky from '~icons/ri/bluesky-line'
@@ -10,6 +11,11 @@ import {
   extractBlobFormatFromUrl,
   getPhotoPlaceholderStyle,
   getPreferredPhotoUrl,
+  isAdaptiveImagePath,
+  prewarmPhotoUrl,
+  resolveLossyImageFormat,
+  shouldSkipPhotoPreload,
+  waitForAnyImageReady,
   withBlobImageParams,
 } from '~/components/photos/helpers'
 import { findCachedPhoto, getPayloadCachedData } from '~/logics/cache'
@@ -68,12 +74,16 @@ const isLoading = computed(() =>
   !activePhoto.value && !error.value && (status.value === 'pending' || status.value === 'idle' || Boolean(photo.value)),
 )
 const imageLoaded = ref(false)
+const heroFailed = ref(false)
+const previewLoaded = ref(false)
+const previewFailed = ref(false)
 const clientSwitched = ref(false)
 const heroFrameRef = ref<HTMLElement>()
+const heroPreviewRef = ref<{ imgRef?: HTMLImageElement }>()
 const heroPhotoRef = ref<{ imgRef?: HTMLImageElement }>()
 const viewerRef = ref<{ isZoomed?: boolean, waitForImageReady?: (timeoutMs?: number) => Promise<void> }>()
-const preferredAdaptiveFormat = useState<AdaptiveImageFormat | undefined>('adaptive-photo-format', () => undefined)
-const { preferredFormat } = useImageFormatSupport()
+const preferredLossyFormat = useState<LossyAdaptiveImageFormat | undefined>('adaptive-photo-lossy-format', () => undefined)
+const { supportsAvif, supportsWebp } = useImageFormatSupport()
 
 const viewerOpen = ref(false)
 const viewerRkey = ref<string | null>(null)
@@ -88,6 +98,13 @@ const siteOrigin = computed(() => configData.value?.siteOrigin || DEFAULT_SITE_O
 const bskyHandle = computed(() => configData.value?.bskyHandle || DEFAULT_BSKY_HANDLE)
 const bskyUrl = computed(() => bskyPostWebUrl(activePhoto.value?.bskyPostUri, bskyHandle.value))
 const placeholderStyle = computed(() => activePhoto.value ? getPhotoPlaceholderStyle(activePhoto.value) : {})
+const heroSrc = computed(() => activePhoto.value?.url || activePhoto.value?.originalUrl)
+const hasHeroDimensions = computed(() =>
+  Boolean(activePhoto.value?.width && activePhoto.value?.height && activePhoto.value.width > 0 && activePhoto.value.height > 0),
+)
+const hasHeroPreviewLayer = computed(() =>
+  Boolean(hasHeroDimensions.value && heroSrc.value && isAdaptiveImagePath(heroSrc.value)),
+)
 const frameStyle = computed<CSSProperties>(() => {
   const current = activePhoto.value
   if (!current?.width || !current?.height || current.width <= 0 || current.height <= 0)
@@ -159,34 +176,11 @@ function isHeroInViewport(): boolean {
   return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight
 }
 
-function waitForHeroImageReady(timeoutMs = 120): Promise<void> {
+async function waitForHeroImageReady(timeoutMs = 120): Promise<void> {
   if (!import.meta.client)
-    return Promise.resolve()
-  const img = heroPhotoRef.value?.imgRef
-  if (!img)
-    return Promise.resolve()
-  if (img.complete && img.naturalWidth > 0) {
-    syncHeroImageLoaded()
-    return Promise.resolve()
-  }
-  return new Promise((resolve) => {
-    let settled = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const finish = () => {
-      if (settled)
-        return
-      settled = true
-      if (timer)
-        clearTimeout(timer)
-      img.removeEventListener('load', finish)
-      img.removeEventListener('error', finish)
-      syncHeroImageLoaded()
-      resolve()
-    }
-    timer = setTimeout(finish, timeoutMs)
-    img.addEventListener('load', finish, { once: true })
-    img.addEventListener('error', finish, { once: true })
-  })
+    return
+  await waitForAnyImageReady([heroPhotoRef.value?.imgRef, heroPreviewRef.value?.imgRef], timeoutMs)
+  syncHeroImagesLoaded()
 }
 
 function cleanupViewerTransition(seq?: number) {
@@ -357,46 +351,96 @@ useSeoMeta({
   ogUrl: () => `${siteOrigin.value}${route.path}`,
 })
 
-function syncHeroImageLoaded() {
-  const img = heroPhotoRef.value?.imgRef
-  imageLoaded.value = Boolean(img?.complete && img.naturalWidth > 0)
+function handleHeroLoad() {
+  imageLoaded.value = true
+  heroFailed.value = false
+}
+
+function handleHeroError() {
+  heroFailed.value = true
+  if (!previewLoaded.value)
+    imageLoaded.value = true
+}
+
+function handlePreviewLoad() {
+  previewLoaded.value = true
+  previewFailed.value = false
+}
+
+function handlePreviewError() {
+  previewFailed.value = true
+}
+
+function syncHeroImagesLoaded() {
+  const heroImg = heroPhotoRef.value?.imgRef
+  const previewImg = heroPreviewRef.value?.imgRef
+  imageLoaded.value = Boolean(heroImg?.complete && heroImg.naturalWidth > 0)
+  previewLoaded.value = Boolean(previewImg?.complete && previewImg.naturalWidth > 0)
+  if (imageLoaded.value)
+    heroFailed.value = false
+  if (previewLoaded.value)
+    previewFailed.value = false
+}
+
+function resolveCurrentLossyFormat(): LossyAdaptiveImageFormat | undefined {
+  const fromSupport = resolveLossyImageFormat({
+    avif: supportsAvif.value,
+    webp: supportsWebp.value,
+  })
+  if (fromSupport)
+    return fromSupport
+  const fromHero = extractBlobFormatFromUrl(heroPhotoRef.value?.imgRef?.currentSrc)
+  if (fromHero && fromHero !== 'jxl')
+    return fromHero
+  const fromPreview = extractBlobFormatFromUrl(heroPreviewRef.value?.imgRef?.currentSrc)
+  if (fromPreview && fromPreview !== 'jxl')
+    return fromPreview
+  return preferredLossyFormat.value
 }
 
 function preloadAdjacentHeroImages() {
-  if (!import.meta.client)
+  if (!import.meta.client || shouldSkipPhotoPreload())
     return
-  const format = preferredFormat.value
-    ?? extractBlobFormatFromUrl(heroPhotoRef.value?.imgRef?.currentSrc)
-    ?? preferredAdaptiveFormat.value
+  const format = resolveCurrentLossyFormat()
   if (!format)
     return
   for (const candidate of [prevPhoto.value, nextPhoto.value]) {
     const rawSrc = candidate?.url || candidate?.originalUrl
-    if (rawSrc) {
-      const img = new Image()
-      img.src = getPreferredPhotoUrl(rawSrc, { width: 1200, format })
-    }
+    if (!rawSrc || !isAdaptiveImagePath(rawSrc))
+      continue
+    prewarmPhotoUrl(getPreferredPhotoUrl(rawSrc, { width: 1200, format }))
   }
 }
 
 onMounted(() => {
-  syncHeroImageLoaded()
+  syncHeroImagesLoaded()
   preloadAdjacentHeroImages()
 })
 
 watch(rkey, () => {
   clientSwitched.value = true
+  imageLoaded.value = false
+  heroFailed.value = false
+  previewLoaded.value = false
+  previewFailed.value = false
   if (viewerVtState.value === 'idle') {
     viewerOpen.value = false
     viewerRkey.value = null
   }
 })
 
+watch(() => activePhoto.value?.rkey, () => {
+  imageLoaded.value = false
+  heroFailed.value = false
+  previewLoaded.value = false
+  previewFailed.value = false
+})
+
 watch([rkey, () => activePhoto.value?.rkey], () => {
-  syncHeroImageLoaded()
+  syncHeroImagesLoaded()
 }, { flush: 'post' })
 
-watch([prevPhoto, nextPhoto, preferredFormat], () => {
+watch([prevPhoto, nextPhoto, supportsAvif, supportsWebp, preferredLossyFormat], () => {
   preloadAdjacentHeroImages()
 })
 
@@ -449,7 +493,7 @@ onUnmounted(() => {
             ref="heroFrameRef"
             :key="`frame:${activePhoto.rkey}`"
             class="photos relative isolate overflow-hidden rounded-sm mx-auto max-w-[min(100%,56rem)] max-h-[calc(100svh-14rem)] bg-zinc-500/[0.06] flex items-center justify-center cursor-zoom-in"
-            :class="activePhoto.width && activePhoto.height ? '' : 'w-fit'"
+            :class="hasHeroDimensions ? '' : 'w-fit'"
             :data-vt-hero="isHeroRouteTarget ? 'vt-photo' : undefined"
             :style="[frameStyle, heroFrameTransitionStyle]"
             @click="openViewer"
@@ -459,26 +503,53 @@ onUnmounted(() => {
               :key="`placeholder:${activePhoto.rkey}`"
               aria-hidden="true"
               class="absolute z-0 pointer-events-none transition-opacity duration-300"
-              :class="imageLoaded ? 'opacity-0' : 'opacity-100'"
+              :class="previewLoaded || imageLoaded || heroFailed ? 'opacity-0' : 'opacity-100'"
               :style="placeholderStyle"
+            />
+            <AdaptivePhoto
+              v-if="hasHeroPreviewLayer"
+              :key="`preview:${activePhoto.rkey}`"
+              ref="heroPreviewRef"
+              :src="heroSrc"
+              :blob-width="800"
+              :lossless="false"
+              alt=""
+              :aria-hidden="true"
+              :width="activePhoto.width"
+              :height="activePhoto.height"
+              loading="eager"
+              decoding="sync"
+              data-photo-layer="preview"
+              :img-class="[
+                'no-preview absolute inset-0 z-1 block w-full h-full object-contain m-0! pointer-events-none transition-opacity duration-200',
+                previewFailed
+                  ? 'opacity-0'
+                  : (imageLoaded && !heroFailed ? 'opacity-0 delay-200' : 'opacity-100'),
+              ].join(' ')"
+              @load="handlePreviewLoad"
+              @error="handlePreviewError"
             />
             <AdaptivePhoto
               :key="activePhoto.rkey"
               ref="heroPhotoRef"
-              :src="activePhoto.url || activePhoto.originalUrl"
+              :src="heroSrc"
               :blob-width="1200"
+              :lossless="false"
               :alt="activePhoto.caption || activePhoto.rkey"
               :width="activePhoto.width"
               :height="activePhoto.height"
+              loading="eager"
               decoding="async"
+              fetchpriority="high"
+              data-photo-layer="hero"
               :img-class="[
-                activePhoto.width && activePhoto.height
-                  ? 'no-preview relative z-1 block w-full h-full object-contain m-0! transition-opacity duration-200'
-                  : 'no-preview relative z-1 block w-auto h-auto max-w-full max-h-[calc(100svh-14rem)] object-contain m-0! transition-opacity duration-200',
-                clientSwitched && !imageLoaded ? 'opacity-0' : 'opacity-100',
+                hasHeroDimensions
+                  ? 'no-preview relative z-2 block w-full h-full object-contain m-0! transition-opacity duration-200'
+                  : 'no-preview relative z-2 block w-auto h-auto max-w-full max-h-[calc(100svh-14rem)] object-contain m-0! transition-opacity duration-200',
+                (heroFailed && previewLoaded) || (!imageLoaded && (previewLoaded || clientSwitched)) ? 'opacity-0' : 'opacity-100',
               ].join(' ')"
-              @load="imageLoaded = true"
-              @error="imageLoaded = true"
+              @load="handleHeroLoad"
+              @error="handleHeroError"
             />
           </div>
 

@@ -5,7 +5,7 @@ import IconAlert from '~icons/ri/error-warning-line'
 import IconHashtag from '~icons/ri/hashtag'
 import IconLoader from '~icons/ri/loader-4-line'
 import { formatDate } from '~/logics'
-import { getPayloadCachedData } from '~/logics/cache'
+import { getPayloadCachedData, recordCacheFresh, revalidateIfStale } from '~/logics/cache'
 
 const route = useRoute()
 const router = useRouter()
@@ -15,14 +15,18 @@ const activeTag = computed(() =>
 )
 
 const PAGE_SIZE = 30
-const extraItems = ref<NoteItem[]>([])
+const NOTES_STALE_MS = 30_000
+const tagStateKey = computed(() => activeTag.value || 'all')
+const cacheKey = computed(() => `notes:${tagStateKey.value}`)
+const extraItemsByTag = useState<Record<string, NoteItem[]>>('notes-extra-items', () => ({}))
+const extraItems = computed(() => extraItemsByTag.value[tagStateKey.value] ?? [])
 const loadingMore = ref(false)
 
 const { data, status, error, refresh } = await useFetch<{
   items: NoteItem[]
   total: number
 }>('/api/notes', {
-  key: () => `notes:${activeTag.value || 'all'}`,
+  key: () => cacheKey.value,
   lazy: true,
   getCachedData: getPayloadCachedData,
   query: computed(() => ({
@@ -33,12 +37,45 @@ const { data, status, error, refresh } = await useFetch<{
   watch: [activeTag],
 })
 
-const items = computed(() => [...(data.value?.items ?? []), ...extraItems.value])
+const items = computed(() => {
+  const base = data.value?.items ?? []
+  const extras = extraItems.value
+  if (!extras.length)
+    return base
+  const seen = new Set(base.map(item => item.rkey))
+  return [...base, ...extras.filter(item => !seen.has(item.rkey))]
+})
 const total = computed(() => data.value?.total ?? 0)
 const hasMore = computed(() => items.value.length < total.value)
 
-watch(activeTag, () => {
-  extraItems.value = []
+let lastStatusKey = cacheKey.value
+watch(status, (next, prev) => {
+  const currentKey = cacheKey.value
+  const sameKey = currentKey === lastStatusKey
+  lastStatusKey = currentKey
+  if (sameKey && prev === 'pending' && next === 'success' && !error.value && data.value)
+    recordCacheFresh(currentKey, data.value)
+}, { flush: 'sync' })
+
+function maybeRevalidate(key = cacheKey.value) {
+  if (!data.value || status.value === 'pending')
+    return
+  void revalidateIfStale(key, async () => {
+    if (cacheKey.value !== key)
+      return false
+    await refresh()
+    return !error.value
+  }, NOTES_STALE_MS)
+}
+
+onMounted(() => {
+  maybeRevalidate()
+})
+
+watch(cacheKey, (nextKey) => {
+  if (!import.meta.client)
+    return
+  void nextTick(() => maybeRevalidate(nextKey))
 })
 
 function selectTag(tag?: string) {
@@ -52,16 +89,26 @@ function selectTag(tag?: string) {
 async function loadMore() {
   if (loadingMore.value || !hasMore.value)
     return
+  const tagKey = tagStateKey.value
+  const tagQuery = activeTag.value
+  const offset = items.value.length
   loadingMore.value = true
   try {
     const res = await $fetch<{ items: NoteItem[] }>('/api/notes', {
       query: {
-        tag: activeTag.value,
+        tag: tagQuery,
         limit: PAGE_SIZE,
-        offset: items.value.length,
+        offset,
       },
     })
-    extraItems.value.push(...(res.items ?? []))
+    const existing = extraItemsByTag.value[tagKey] ?? []
+    const seen = new Set([
+      ...(tagStateKey.value === tagKey ? (data.value?.items ?? []) : []).map(item => item.rkey),
+      ...existing.map(item => item.rkey),
+    ])
+    const appended = (res.items ?? []).filter(item => !seen.has(item.rkey))
+    if (appended.length)
+      extraItemsByTag.value[tagKey] = [...existing, ...appended]
   }
   finally {
     loadingMore.value = false
@@ -97,7 +144,7 @@ function isSameDay(a?: string, b?: string) {
       </button>
     </div>
 
-    <div v-if="error" role="alert" class="py-8 text-sm text-red-600 dark:text-red-400 flex items-center gap-3">
+    <div v-if="error && !items.length" role="alert" class="py-8 text-sm text-red-600 dark:text-red-400 flex items-center gap-3">
       <IconAlert class="inline-block w-[1.15em] h-[1.15em] shrink-0" aria-hidden="true" />
       <span>Failed to load notes.</span>
       <button

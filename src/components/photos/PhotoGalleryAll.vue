@@ -5,7 +5,7 @@ import IconClose from '~icons/ri/close-line'
 import IconHashtag from '~icons/ri/hashtag'
 import { DEFAULT_SITE_TIMEZONE, isValidDateKey, toSiteDateKey } from '#shared/atproto'
 import { formatDate } from '~/logics'
-import { getPayloadCachedData } from '~/logics/cache'
+import { getPayloadCachedData, recordCacheFresh, revalidateIfStale } from '~/logics/cache'
 
 const props = defineProps<{
   limit?: number
@@ -14,15 +14,32 @@ const props = defineProps<{
 const route = useRoute()
 const router = useRouter()
 
+const PHOTOS_CACHE_KEY = 'photos-gallery'
+const PHOTOS_STALE_MS = 60_000
+
 const { data, status, error, refresh } = await useFetch<{
   items: PhotoItem[]
   total: number
   timeZone?: string
 }>('/api/photos', {
-  key: 'photos-gallery',
+  key: PHOTOS_CACHE_KEY,
   lazy: true,
   getCachedData: getPayloadCachedData,
   query: { limit: 200 },
+})
+
+watch(status, (next, prev) => {
+  if (prev === 'pending' && next === 'success' && !error.value && data.value)
+    recordCacheFresh(PHOTOS_CACHE_KEY, data.value)
+}, { flush: 'sync' })
+
+onMounted(() => {
+  if (!data.value || status.value === 'pending')
+    return
+  void revalidateIfStale(PHOTOS_CACHE_KEY, async () => {
+    await refresh()
+    return !error.value
+  }, PHOTOS_STALE_MS)
 })
 
 const photos = computed(() => data.value?.items ?? [])

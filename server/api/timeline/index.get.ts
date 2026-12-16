@@ -1,4 +1,5 @@
 import type { TimelineKind } from '../../../shared/atproto'
+import { respondWithJsonCache } from '../../infra/api-cache'
 import { getRuntimeContext, parseStrictNonNegativeInt } from '../../infra/runtime'
 import { listMixedTimeline } from '../../infra/timeline'
 
@@ -24,6 +25,5 @@ export default defineEventHandler(async (event) => {
     offset,
   })
 
-  setResponseHeader(event, 'Cache-Control', 'public, max-age=30, stale-while-revalidate=300')
-  return result
+  return respondWithJsonCache(event, result, 'public, max-age=30, stale-while-revalidate=300')
 })

@@ -1,3 +1,4 @@
+import { respondWithJsonCache } from '../../infra/api-cache'
 import { getRuntimeContext } from '../../infra/runtime'
 
 export default defineEventHandler(async (event) => {
@@ -10,6 +11,5 @@ export default defineEventHandler(async (event) => {
     q: typeof query.q === 'string' && query.q ? query.q : undefined,
     includeHidden: query.includeHidden === 'true',
   })
-  setResponseHeader(event, 'Cache-Control', 'public, max-age=60, stale-while-revalidate=300')
-  return { items }
+  return respondWithJsonCache(event, { items }, 'public, max-age=60, stale-while-revalidate=300')
 })

@@ -1,4 +1,5 @@
 import { isValidDateKey } from '../../../shared/atproto'
+import { respondWithJsonCache } from '../../infra/api-cache'
 import { getRuntimeContext, parseStrictNonNegativeInt } from '../../infra/runtime'
 
 export default defineEventHandler(async (event) => {
@@ -22,9 +23,12 @@ export default defineEventHandler(async (event) => {
     limit,
     offset,
   })
-  setResponseHeader(event, 'Cache-Control', 'public, max-age=60, stale-while-revalidate=300')
-  return {
-    ...result,
-    timeZone: config.siteTimeZone,
-  }
+  return respondWithJsonCache(
+    event,
+    {
+      ...result,
+      timeZone: config.siteTimeZone,
+    },
+    'public, max-age=60, stale-while-revalidate=300',
+  )
 })

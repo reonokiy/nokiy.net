@@ -1,7 +1,7 @@
 import type { NuxtApp } from '#app'
 import type { AdminSessionResponse, AdminUser } from '#shared/atproto'
 import { defineStore } from 'pinia'
-import { getHydrationCachedData, getPayloadCachedData } from './cache'
+import { clearPersistedSnapshots, getHydrationCachedData, getPayloadCachedData, notifySwCacheInvalidation } from './cache'
 
 export const PHOTO_LANGUAGE_OPTIONS = [
   { value: '', label: 'Unspecified' },
@@ -182,6 +182,7 @@ export async function ensureAdminSession() {
 }
 
 export function invalidatePhotoCaches(nuxtApp: NuxtApp, rkey?: string, slugs?: Array<string | undefined>): void {
+  const invalidatedKeys = new Set<string>(['photos-gallery', 'admin-photos', 'timeline:all'])
   const stores = [nuxtApp.payload?.data, nuxtApp.static?.data]
   for (const store of stores) {
     if (!store)
@@ -189,12 +190,16 @@ export function invalidatePhotoCaches(nuxtApp: NuxtApp, rkey?: string, slugs?: A
     delete store['photos-gallery']
     delete store['admin-photos']
     for (const key of Object.keys(store)) {
-      if (key.startsWith('timeline:'))
+      if (key.startsWith('timeline:')) {
         delete store[key]
+        invalidatedKeys.add(key)
+      }
     }
     if (rkey) {
       delete store[`photo:${rkey}`]
       delete store[`admin-photo:${rkey}`]
+      invalidatedKeys.add(`photo:${rkey}`)
+      invalidatedKeys.add(`admin-photo:${rkey}`)
     }
     delete store['admin-photo-tag-facets']
     if (slugs) {
@@ -202,10 +207,14 @@ export function invalidatePhotoCaches(nuxtApp: NuxtApp, rkey?: string, slugs?: A
         if (slug) {
           delete store[`photo:${slug}`]
           delete store[`admin-photo:${slug}`]
+          invalidatedKeys.add(`photo:${slug}`)
+          invalidatedKeys.add(`admin-photo:${slug}`)
         }
       }
     }
   }
+  clearPersistedSnapshots([...invalidatedKeys])
+  notifySwCacheInvalidation(['/api/photos', '/api/timeline'])
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {

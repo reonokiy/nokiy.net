@@ -1,19 +1,47 @@
 <script setup lang="ts">
 import type { PhotoItem } from '#shared/atproto'
+import type { LossyAdaptiveImageFormat } from './helpers'
 import IconChat from '~icons/ri/chat-1-line'
 import { getPhotoPath } from '#shared/atproto'
+import { useImageFormatSupport } from '~/logics/image-support'
 import { useViewTransitionTarget } from '~/logics/view-transition'
-import { formatPhotoDate, getPhotoAspectStyle, getPhotoPlaceholderStyle } from './helpers'
+import {
+  formatPhotoDate,
+  getPhotoAspectStyle,
+  getPhotoPlaceholderStyle,
+  getPreferredPhotoUrl,
+  isAdaptiveImagePath,
+  prewarmPhotoUrl,
+  resolveLossyImageFormat,
+  shouldSkipPhotoPreload,
+} from './helpers'
 
 defineProps<{
   photos: PhotoItem[]
 }>()
 
 const { isPhotoTarget, photoHeroStyle } = useViewTransitionTarget()
+const { supportsAvif, supportsWebp } = useImageFormatSupport()
+const preferredLossyFormat = useState<LossyAdaptiveImageFormat | undefined>('adaptive-photo-lossy-format', () => undefined)
 const loadedRkeys = ref<Record<string, boolean>>({})
 
 function markLoaded(rkey: string) {
   loadedRkeys.value[rkey] = true
+}
+
+function prewarmPhotoHero(photo: PhotoItem) {
+  if (!import.meta.client || shouldSkipPhotoPreload())
+    return
+  const rawSrc = photo.url || photo.originalUrl
+  if (!rawSrc || !isAdaptiveImagePath(rawSrc))
+    return
+  const format = resolveLossyImageFormat({
+    avif: supportsAvif.value,
+    webp: supportsWebp.value,
+  }) ?? preferredLossyFormat.value
+  if (!format)
+    return
+  prewarmPhotoUrl(getPreferredPhotoUrl(rawSrc, { width: 1200, format }))
 }
 </script>
 
@@ -26,6 +54,9 @@ function markLoaded(rkey: string) {
       class="group block mb-4 break-inside-avoid relative isolate overflow-hidden rounded-sm bg-zinc-500/[0.06] no-underline! border-b-0! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500"
       :data-vt-hero="isPhotoTarget('photo', photo) ? 'vt-photo' : undefined"
       :style="[getPhotoAspectStyle(photo), photoHeroStyle('photo', photo, 'vt-photo')]"
+      @pointerdown="prewarmPhotoHero(photo)"
+      @pointerenter="prewarmPhotoHero(photo)"
+      @focus="prewarmPhotoHero(photo)"
     >
       <div
         v-if="photo.placeholder"

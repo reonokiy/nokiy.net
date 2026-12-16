@@ -54,8 +54,98 @@ export interface AdaptivePhotoSources {
   fallback: string
 }
 
-function isAdaptiveImagePath(url: string): boolean {
+export type LossyAdaptiveImageFormat = Exclude<AdaptiveImageFormat, 'jxl'>
+
+export function isAdaptiveImagePath(url?: string): boolean {
+  if (!url)
+    return false
   return url.startsWith('/api/blob/') || url.startsWith('/api/link-preview/thumb/')
+}
+
+export function resolveLossyImageFormat(
+  support: Partial<{ avif: boolean | null, webp: boolean | null }>,
+): LossyAdaptiveImageFormat | undefined {
+  if (support.avif === true)
+    return 'avif'
+  if (support.avif === false && support.webp === true)
+    return 'webp'
+  if (support.avif === false && support.webp === false)
+    return 'jpeg'
+  return undefined
+}
+
+export function shouldSkipPhotoPreload(): boolean {
+  if (typeof navigator === 'undefined')
+    return true
+  const connection = (navigator as Navigator & {
+    connection?: { saveData?: boolean, effectiveType?: string }
+  }).connection
+  if (!connection)
+    return false
+  return Boolean(connection.saveData)
+    || connection.effectiveType === '2g'
+    || connection.effectiveType === 'slow-2g'
+}
+
+const MAX_PREWARMED_PHOTO_URLS = 200
+const prewarmedPhotoUrls = new Set<string>()
+
+export function prewarmPhotoUrl(url: string): boolean {
+  if (!url || typeof window === 'undefined' || typeof Image === 'undefined')
+    return false
+  if (prewarmedPhotoUrls.has(url))
+    return false
+  if (prewarmedPhotoUrls.size >= MAX_PREWARMED_PHOTO_URLS) {
+    const oldest = prewarmedPhotoUrls.values().next().value
+    if (oldest)
+      prewarmedPhotoUrls.delete(oldest)
+  }
+  prewarmedPhotoUrls.add(url)
+  const img = new Image()
+  img.decoding = 'async'
+  img.src = url
+  return true
+}
+
+export function waitForAnyImageReady(
+  candidates: Array<HTMLImageElement | undefined>,
+  timeoutMs = 120,
+): Promise<void> {
+  if (typeof window === 'undefined')
+    return Promise.resolve()
+  const targets = candidates.filter((el): el is HTMLImageElement => Boolean(el))
+  if (!targets.length || targets.some(el => el.complete && el.naturalWidth > 0))
+    return Promise.resolve()
+  return new Promise((resolve) => {
+    let settled = false
+    let errorCount = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const cleanups: Array<() => void> = []
+    const finish = () => {
+      if (settled)
+        return
+      settled = true
+      if (timer)
+        clearTimeout(timer)
+      for (const cleanup of cleanups)
+        cleanup()
+      resolve()
+    }
+    const onTargetError = () => {
+      errorCount += 1
+      if (errorCount >= targets.length)
+        finish()
+    }
+    timer = setTimeout(finish, timeoutMs)
+    for (const el of targets) {
+      el.addEventListener('load', finish, { once: true })
+      el.addEventListener('error', onTargetError, { once: true })
+      cleanups.push(() => {
+        el.removeEventListener('load', finish)
+        el.removeEventListener('error', onTargetError)
+      })
+    }
+  })
 }
 
 export function withBlobImageParams(

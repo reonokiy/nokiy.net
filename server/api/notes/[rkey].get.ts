@@ -1,4 +1,5 @@
 import { isValidRkey } from '../../../shared/atproto'
+import { respondWithJsonCache } from '../../infra/api-cache'
 import { getRuntimeContext } from '../../infra/runtime'
 
 export default defineEventHandler(async (event) => {
@@ -11,6 +12,5 @@ export default defineEventHandler(async (event) => {
   if (!note)
     throw createError({ statusCode: 404, message: 'Note not found' })
 
-  setResponseHeader(event, 'Cache-Control', 'public, max-age=30, stale-while-revalidate=300')
-  return note
+  return respondWithJsonCache(event, note, 'public, max-age=30, stale-while-revalidate=300')
 })

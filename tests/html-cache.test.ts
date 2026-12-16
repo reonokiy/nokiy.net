@@ -11,7 +11,7 @@ import {
   resolveHtmlCacheHeaders,
 } from '../server/infra/html-cache'
 
-test('resolveHtmlCacheHeaders enables short-TTL CDN caching only for clean, cookie-free, query-free 200 allowlisted HTML pages', () => {
+test('resolveHtmlCacheHeaders enables short-TTL CDN caching for clean, unauthenticated, query-free 200 allowlisted HTML pages', () => {
   for (const pathname of ['/', '/posts', '/posts/home-network', '/notes', '/notes/tg-1-1', '/photos', '/photos/dsc02158']) {
     assert.equal(isPublicCacheableHtmlPath(pathname), true)
     for (const method of ['GET', 'HEAD']) {
@@ -30,7 +30,7 @@ test('resolveHtmlCacheHeaders enables short-TTL CDN caching only for clean, cook
   }
 })
 
-test('resolveHtmlCacheHeaders keeps admin, oauth, unknown paths, query strings, cookies, and authenticated requests uncached', () => {
+test('resolveHtmlCacheHeaders keeps admin, oauth, unknown paths, query strings, auth cookies, and authenticated requests uncached', () => {
   for (const pathname of ['/admin', '/admin/photos', '/admin/photos/upload', '/oauth', '/oauth/error']) {
     assert.equal(isPublicCacheableHtmlPath(pathname), false)
     const headers = resolveHtmlCacheHeaders({
@@ -73,8 +73,8 @@ test('resolveHtmlCacheHeaders keeps admin, oauth, unknown paths, query strings, 
     )
   }
 
-  // Any cookie (known auth cookie or unknown cookie) keeps responses private and uncached.
-  for (const cookieName of [...AUTH_COOKIE_NAMES, 'unknown_cookie']) {
+  // Auth cookies keep responses private and uncached, while unrelated cookies stay publicly cacheable.
+  for (const cookieName of AUTH_COOKIE_NAMES) {
     const headers = resolveHtmlCacheHeaders({
       pathname: '/notes',
       method: 'GET',
@@ -84,6 +84,20 @@ test('resolveHtmlCacheHeaders keeps admin, oauth, unknown paths, query strings, 
     })
     assert.deepEqual(headers, {
       cacheControl: PRIVATE_NO_STORE_CACHE_CONTROL,
+    })
+  }
+
+  for (const cookieHeader of ['unknown_cookie=value', 'theme=dark; locale=en']) {
+    const headers = resolveHtmlCacheHeaders({
+      pathname: '/notes',
+      method: 'GET',
+      statusCode: 200,
+      negotiatedFormat: 'html',
+      cookieHeader,
+    })
+    assert.deepEqual(headers, {
+      cacheControl: PUBLIC_HTML_CACHE_CONTROL,
+      cdnCacheControl: PUBLIC_HTML_CDN_CACHE_CONTROL,
     })
   }
 

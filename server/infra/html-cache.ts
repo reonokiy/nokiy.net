@@ -1,3 +1,4 @@
+import { computeWeakEtag, matchesIfNoneMatch } from './api-cache'
 import { BSKY_SESSION_COOKIE, BSKY_TX_COOKIE } from './auth/bsky-oauth'
 import { ADMIN_SESSION_COOKIE, OIDC_TX_COOKIE } from './auth/oidc'
 
@@ -49,7 +50,7 @@ export interface ResolveHtmlCacheHeadersInput {
   search?: string | null
   method: string
   statusCode: number
-  negotiatedFormat: 'html' | 'markdown' | null
+  negotiatedFormat?: 'html' | 'markdown' | null
   cookieHeader?: string | null
   authorizationHeader?: string | null
   hasSetCookie?: boolean
@@ -70,7 +71,7 @@ export function resolveHtmlCacheHeaders(input: ResolveHtmlCacheHeadersInput): Re
   }
 
   if (
-    Boolean(input.cookieHeader?.trim())
+    hasAuthCookie(input.cookieHeader)
     || Boolean(input.authorizationHeader?.trim())
     || Boolean(input.hasSetCookie)
   ) {
@@ -97,4 +98,39 @@ export function resolveHtmlCacheHeaders(input: ResolveHtmlCacheHeadersInput): Re
     cacheControl: PUBLIC_HTML_CACHE_CONTROL,
     cdnCacheControl: PUBLIC_HTML_CDN_CACHE_CONTROL,
   }
+}
+
+export interface HtmlRenderResponseLike {
+  statusCode?: number
+  headers?: Record<string, any>
+  body?: unknown
+}
+
+/**
+ * Attach a deterministic weak ETag to publicly cacheable HTML responses and
+ * short-circuit matching `If-None-Match` requests to HTTP 304 Not Modified.
+ */
+export function applyPublicHtmlEtag(
+  response: HtmlRenderResponseLike,
+  cacheHeaders: ResolvedHtmlCacheHeaders,
+  ifNoneMatch?: string | null,
+): boolean {
+  if (cacheHeaders.cacheControl !== PUBLIC_HTML_CACHE_CONTROL)
+    return false
+  if (typeof response.body !== 'string' && !(response.body instanceof Uint8Array))
+    return false
+
+  const etag = computeWeakEtag(response.body)
+  response.headers ||= {}
+  response.headers.etag = etag
+
+  if (matchesIfNoneMatch(ifNoneMatch, etag)) {
+    response.statusCode = 304
+    delete response.headers['content-length']
+    delete response.headers['Content-Length']
+    response.body = null
+    return true
+  }
+
+  return false
 }

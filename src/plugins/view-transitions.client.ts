@@ -1,6 +1,6 @@
 import type { NoteDetail, PhotoItem } from '#shared/atproto'
 import type { PersistentNavKind, ViewTransitionDirection } from '~/logics/view-transition'
-import { findCachedNoteDetail } from '~/logics/cache'
+import { findCachedNoteDetail, prefetchCoreTabData, shouldSkipPrefetch } from '~/logics/cache'
 import {
   applyPendingScrollTarget,
   beginExclusiveTransition,
@@ -155,10 +155,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   }
 
   onNuxtReady(() => {
-    const connection = (navigator as Navigator & {
-      connection?: { saveData?: boolean }
-    }).connection
-    if (connection?.saveData)
+    if (shouldSkipPrefetch())
       return
 
     const currentPath = router.currentRoute.value.path
@@ -166,12 +163,27 @@ export default defineNuxtPlugin((nuxtApp) => {
       ? ['/admin/photos', '/admin/photos/upload', '/admin/photos/_']
       : ['/', '/posts', '/notes', '/photos', '/posts/_', '/notes/_', '/photos/_']
 
+    const scheduleCoreDataPrefetch = () => {
+      if (currentPath.startsWith('/admin') || currentPath.startsWith('/oauth'))
+        return
+      const startPrefetch = () => {
+        void prefetchCoreTabData(nuxtApp, router.currentRoute.value.path)
+      }
+      window.setTimeout(() => {
+        if (typeof window.requestIdleCallback === 'function')
+          window.requestIdleCallback(startPrefetch, { timeout: 2500 })
+        else
+          startPrefetch()
+      }, 400)
+    }
+
     const preloadCoreRoutes = () => {
       for (const path of routeTargets) {
         if (path === currentPath)
           continue
         void preloadRouteComponents(path, router).catch(() => {})
       }
+      scheduleCoreDataPrefetch()
     }
 
     if (typeof window.requestIdleCallback === 'function')

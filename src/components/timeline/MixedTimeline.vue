@@ -11,7 +11,14 @@ import IconImage from '~icons/ri/image-line'
 import IconLoader from '~icons/ri/loader-4-line'
 import IconMapPin from '~icons/ri/map-pin-line'
 import { formatDate } from '~/logics'
-import { getPayloadCachedData, prefetchNoteDetail } from '~/logics/cache'
+import {
+  getPayloadCachedData,
+  prefetchNoteDetail,
+  prefetchPhotosGallery,
+  prefetchPostDetail,
+  recordCacheFresh,
+  revalidateIfStale,
+} from '~/logics/cache'
 import { getTimelineItemYear, isSameTimelineYear, shouldShowTimelineKindIcon } from '~/logics/timeline'
 
 type FilterTab = 'all' | TimelineKind
@@ -27,14 +34,17 @@ const activeKind = computed<FilterTab>(() => {
 })
 
 const PAGE_SIZE = 30
-const extraItems = ref<TimelineItem[]>([])
+const TIMELINE_STALE_MS = 30_000
+const cacheKey = computed(() => `timeline:${activeKind.value}`)
+const extraItemsByKind = useState<Record<string, TimelineItem[]>>('timeline-extra-items', () => ({}))
+const extraItems = computed(() => extraItemsByKind.value[activeKind.value] ?? [])
 const loadingMore = ref(false)
 
 const { data, status, error, refresh } = await useFetch<{
   items: TimelineItem[]
   total: number
 }>('/api/timeline', {
-  key: () => `timeline:${activeKind.value}`,
+  key: () => cacheKey.value,
   lazy: true,
   getCachedData: getPayloadCachedData,
   query: computed(() => ({
@@ -45,13 +55,46 @@ const { data, status, error, refresh } = await useFetch<{
   watch: [activeKind],
 })
 
-const items = computed(() => [...(data.value?.items ?? []), ...extraItems.value])
+const items = computed(() => {
+  const base = data.value?.items ?? []
+  const extras = extraItems.value
+  if (!extras.length)
+    return base
+  const seen = new Set(base.map(item => item.id))
+  return [...base, ...extras.filter(item => !seen.has(item.id))]
+})
 const isLoading = computed(() => !items.value.length && !error.value && (status.value === 'pending' || status.value === 'idle'))
 const total = computed(() => data.value?.total ?? 0)
 const hasMore = computed(() => items.value.length < total.value)
 
-watch(activeKind, () => {
-  extraItems.value = []
+let lastStatusKey = cacheKey.value
+watch(status, (next, prev) => {
+  const currentKey = cacheKey.value
+  const sameKey = currentKey === lastStatusKey
+  lastStatusKey = currentKey
+  if (sameKey && prev === 'pending' && next === 'success' && !error.value && data.value)
+    recordCacheFresh(currentKey, data.value)
+}, { flush: 'sync' })
+
+function maybeRevalidate(key = cacheKey.value) {
+  if (!data.value || status.value === 'pending')
+    return
+  void revalidateIfStale(key, async () => {
+    if (cacheKey.value !== key)
+      return false
+    await refresh()
+    return !error.value
+  }, TIMELINE_STALE_MS)
+}
+
+onMounted(() => {
+  maybeRevalidate()
+})
+
+watch(cacheKey, (nextKey) => {
+  if (!import.meta.client)
+    return
+  void nextTick(() => maybeRevalidate(nextKey))
 })
 
 useIntervalFn(() => {
@@ -62,16 +105,25 @@ useIntervalFn(() => {
 async function loadMore() {
   if (loadingMore.value || !hasMore.value)
     return
+  const kind = activeKind.value
+  const offset = items.value.length
   loadingMore.value = true
   try {
     const res = await $fetch<{ items: TimelineItem[] }>('/api/timeline', {
       query: {
-        kind: activeKind.value,
+        kind,
         limit: PAGE_SIZE,
-        offset: items.value.length,
+        offset,
       },
     })
-    extraItems.value.push(...(res.items ?? []))
+    const existing = extraItemsByKind.value[kind] ?? []
+    const seen = new Set([
+      ...(activeKind.value === kind ? (data.value?.items ?? []) : []).map(item => item.id),
+      ...existing.map(item => item.id),
+    ])
+    const appended = (res.items ?? []).filter(item => !seen.has(item.id))
+    if (appended.length)
+      extraItemsByKind.value[kind] = [...existing, ...appended]
   }
   finally {
     loadingMore.value = false
@@ -164,6 +216,7 @@ function noteMediaHint(note: NoteItem): { kind: 'image' | 'attachment', label: s
             :to="item.note.path"
             class="item block font-normal mb-6 mt-2 no-underline"
             @pointerenter="prefetchNoteDetail(item.note.rkey, nuxtApp)"
+            @pointerdown="prefetchNoteDetail(item.note.rkey, nuxtApp)"
             @focus="prefetchNoteDetail(item.note.rkey, nuxtApp)"
           >
             <div class="pl-7 md:pl-0" flex="~ col md:row gap-2 md:items-center">
@@ -221,6 +274,9 @@ function noteMediaHint(note: NoteItem): { kind: 'image' | 'attachment', label: s
             v-else-if="item.kind === 'post'"
             :to="item.post.path"
             class="item block font-normal mb-6 mt-2 no-underline"
+            @pointerenter="prefetchPostDetail(item.post.slug, nuxtApp)"
+            @pointerdown="prefetchPostDetail(item.post.slug, nuxtApp)"
+            @focus="prefetchPostDetail(item.post.slug, nuxtApp)"
           >
             <div class="pl-7 md:pl-0" flex="~ col md:row gap-2 md:items-center">
               <div class="title relative text-lg leading-1.2em" flex="~ gap-2 wrap">
@@ -254,6 +310,9 @@ function noteMediaHint(note: NoteItem): { kind: 'image' | 'attachment', label: s
             v-else
             :to="item.photos.path"
             class="item block font-normal mb-6 mt-2 no-underline"
+            @pointerenter="prefetchPhotosGallery(nuxtApp)"
+            @pointerdown="prefetchPhotosGallery(nuxtApp)"
+            @focus="prefetchPhotosGallery(nuxtApp)"
           >
             <div class="pl-7 md:pl-0" flex="~ col md:row gap-2 md:items-center">
               <div class="title relative text-lg leading-1.2em" flex="~ gap-2 items-center wrap">

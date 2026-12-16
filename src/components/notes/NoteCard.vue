@@ -197,6 +197,7 @@ function handleBodyKeydown(event: KeyboardEvent) {
       isCardNavigable && 'group/note cursor-pointer',
     ]"
     @pointerenter="warmNoteDetail"
+    @pointerdown="warmNoteDetail"
     @click="handleBodyClick($event)"
     @auxclick="isCardNavigable && handleBodyAuxClick($event)"
     @keydown="handleBodyKeydown($event)"

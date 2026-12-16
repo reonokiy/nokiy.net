@@ -1,4 +1,5 @@
 import { isValidPhotoSlug, isValidRkey, normalizePhotoSlug } from '../../../shared/atproto'
+import { respondWithJsonCache } from '../../infra/api-cache'
 import { getRuntimeContext } from '../../infra/runtime'
 
 export default defineEventHandler(async (event) => {
@@ -12,6 +13,5 @@ export default defineEventHandler(async (event) => {
   if (!photo)
     throw createError({ statusCode: 404, statusMessage: 'Photo not found' })
 
-  setResponseHeader(event, 'Cache-Control', 'public, max-age=60, stale-while-revalidate=300')
-  return photo
+  return respondWithJsonCache(event, photo, 'public, max-age=60, stale-while-revalidate=300')
 })

@@ -81,6 +81,30 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
 test('mobile sub-nav stays on one scrollable line and long forwarded note names stay within bounds', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 844 })
+  const longNote = {
+    rkey: 'long-forwarded-mobile',
+    cid: 'bafyreilongforwarded1',
+    path: '/notes/long-forwarded-mobile',
+    contentMd: '让我们想象一下你司架构是 NGINX v1.23.0 作为边缘节点。',
+    renderedHtml: '<p>让我们想象一下你司架构是 NGINX v1.23.0 作为边缘节点，后面挂着 PHP-FPM 7.3 的源站。</p>',
+    excerpt: '让我们想象一下你司架构是 NGINX v1.23.0 作为边缘节点。',
+    lang: 'zh',
+    tags: [],
+    media: [],
+    externalUrl: 'https://t.me/example/123',
+    forwarded: true,
+    forwardedFrom: 'Manjusaka 的碎碎念 (以及摇曳露营 S4 2027 放送决定与超长频道名测试)',
+    forwardedFromUrl: 'https://t.me/manjusaka_example/42',
+    hidden: false,
+    createdAt: '2026-10-21T12:00:00Z',
+    updatedAt: '2026-10-21T12:00:00Z',
+    ancestors: [],
+    replies: [],
+  }
+  await page.route('**/api/notes?*', route => route.fulfill({ json: { items: [longNote], total: 1 } }))
+  await page.route('**/api/notes/long-forwarded-mobile', route => route.fulfill({ json: longNote }))
+  await page.route('**/api/comments?*', route => route.fulfill({ json: { comments: [], likeCount: 0 } }))
+
   await page.goto('/')
   await page.waitForFunction(() => !!(document.querySelector('#__nuxt') as any)?.__vue_app__)
 
@@ -116,30 +140,6 @@ test('mobile sub-nav stays on one scrollable line and long forwarded note names 
   })
   expect(photosVisibility.activeLeft).toBeGreaterThanOrEqual(photosVisibility.navLeft - 1)
   expect(photosVisibility.activeRight).toBeLessThanOrEqual(photosVisibility.navRight + 1)
-
-  const longNote = {
-    rkey: 'long-forwarded-mobile',
-    cid: 'bafyreilongforwarded1',
-    path: '/notes/long-forwarded-mobile',
-    contentMd: '让我们想象一下你司架构是 NGINX v1.23.0 作为边缘节点。',
-    renderedHtml: '<p>让我们想象一下你司架构是 NGINX v1.23.0 作为边缘节点，后面挂着 PHP-FPM 7.3 的源站。</p>',
-    excerpt: '让我们想象一下你司架构是 NGINX v1.23.0 作为边缘节点。',
-    lang: 'zh',
-    tags: [],
-    media: [],
-    externalUrl: 'https://t.me/example/123',
-    forwarded: true,
-    forwardedFrom: 'Manjusaka 的碎碎念 (以及摇曳露营 S4 2027 放送决定与超长频道名测试)',
-    forwardedFromUrl: 'https://t.me/manjusaka_example/42',
-    hidden: false,
-    createdAt: '2026-10-21T12:00:00Z',
-    updatedAt: '2026-10-21T12:00:00Z',
-    ancestors: [],
-    replies: [],
-  }
-  await page.route('**/api/notes?*', route => route.fulfill({ json: { items: [longNote], total: 1 } }))
-  await page.route('**/api/notes/long-forwarded-mobile', route => route.fulfill({ json: longNote }))
-  await page.route('**/api/comments?*', route => route.fulfill({ json: { comments: [], likeCount: 0 } }))
 
   await sectionNav.getByRole('link', { name: 'Notes', exact: true }).click()
   await expect(page).toHaveURL(/\/notes$/)

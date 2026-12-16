@@ -10,6 +10,41 @@ html {
   background-color: var(--c-bg);
   overflow-x: hidden;
   overflow-y: scroll;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+a,
+button,
+[role='button'],
+[role='tab'] {
+  touch-action: manipulation;
+}
+
+.note-card[class*='cursor-pointer'] {
+  touch-action: manipulation;
+  transition: opacity 0.12s ease;
+}
+
+a.item:active,
+a.item:hover:active {
+  opacity: 0.82;
+}
+
+.note-card[class*='cursor-pointer']:active {
+  opacity: 0.78;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  a.item,
+  .note-card[class*='cursor-pointer'] {
+    transition: none;
+  }
 }
 
 html.dark {

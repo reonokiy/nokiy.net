@@ -1,11 +1,21 @@
 <script setup lang="ts">
 import type { CSSProperties } from 'vue'
 import type { AdaptiveImageFormat, PhotoItem } from '#shared/atproto'
+import type { LossyAdaptiveImageFormat } from './helpers'
 import IconArrowLeft from '~icons/ri/arrow-left-s-line'
 import IconArrowRight from '~icons/ri/arrow-right-s-line'
 import IconClose from '~icons/ri/close-line'
 import { useImageFormatSupport } from '~/logics/image-support'
-import { extractBlobFormatFromUrl, getPhotoPlaceholderStyle, getPreferredPhotoUrl } from './helpers'
+import {
+  extractBlobFormatFromUrl,
+  getPhotoPlaceholderStyle,
+  getPreferredPhotoUrl,
+  isAdaptiveImagePath,
+  prewarmPhotoUrl,
+  resolveLossyImageFormat,
+  shouldSkipPhotoPreload,
+  waitForAnyImageReady,
+} from './helpers'
 
 const props = defineProps<{
   open: boolean
@@ -26,12 +36,18 @@ const ZOOM_STEP = 0.5
 const DOUBLE_CLICK_SCALE = 2.5
 
 const stageRef = ref<HTMLDivElement>()
+const viewerPreviewRef = ref<{ imgRef?: HTMLImageElement }>()
 const viewerPhotoRef = ref<{ imgRef?: HTMLImageElement }>()
+const viewerPreviewEl = computed(() => viewerPreviewRef.value?.imgRef)
 const viewerImgEl = computed(() => viewerPhotoRef.value?.imgRef)
 const preferredAdaptiveFormat = useState<AdaptiveImageFormat | undefined>('adaptive-photo-format', () => undefined)
-const { preferredFormat } = useImageFormatSupport()
+const preferredLossyFormat = useState<LossyAdaptiveImageFormat | undefined>('adaptive-photo-lossy-format', () => undefined)
+const { preferredFormat, supportsAvif, supportsWebp } = useImageFormatSupport()
 
-const imageLoaded = ref(false)
+const loadedFullRkeys = ref<Record<string, boolean>>({})
+const failedFullRkeys = ref<Record<string, boolean>>({})
+const loadedPreviewRkeys = ref<Record<string, boolean>>({})
+const failedPreviewRkeys = ref<Record<string, boolean>>({})
 const scale = ref(1)
 const tx = ref(0)
 const ty = ref(0)
@@ -57,6 +73,15 @@ const viewerFrameStyle = computed<CSSProperties | undefined>(() => {
 const viewerPlaceholderStyle = computed<CSSProperties>(() =>
   currentPhoto.value ? getPhotoPlaceholderStyle(currentPhoto.value) : {},
 )
+const viewerPreviewSrc = computed(() => currentPhoto.value?.url || currentPhoto.value?.originalUrl)
+const viewerFullSrc = computed(() => currentPhoto.value?.originalUrl || currentPhoto.value?.url)
+const hasViewerPreviewLayer = computed(() =>
+  Boolean(viewerFrameStyle.value && viewerPreviewSrc.value && isAdaptiveImagePath(viewerPreviewSrc.value)),
+)
+const currentFullLoaded = computed(() => Boolean(currentPhoto.value && loadedFullRkeys.value[currentPhoto.value.rkey]))
+const currentFullFailed = computed(() => Boolean(currentPhoto.value && failedFullRkeys.value[currentPhoto.value.rkey]))
+const currentPreviewLoaded = computed(() => Boolean(currentPhoto.value && loadedPreviewRkeys.value[currentPhoto.value.rkey]))
+const currentPreviewFailed = computed(() => Boolean(currentPhoto.value && failedPreviewRkeys.value[currentPhoto.value.rkey]))
 const viewerImgStyle = computed<CSSProperties | undefined>(() =>
   props.open && props.transitioning && props.morphPhoto ? { viewTransitionName: 'vt-viewer-photo' } : undefined,
 )
@@ -163,8 +188,8 @@ function getRenderedBounds(nextScale: number) {
     return { maxX: 0, maxY: 0 }
 
   const rect = stage.getBoundingClientRect()
-  const imgW = currentPhoto.value?.width || viewerImgEl.value?.naturalWidth || rect.width
-  const imgH = currentPhoto.value?.height || viewerImgEl.value?.naturalHeight || rect.height
+  const imgW = currentPhoto.value?.width || viewerImgEl.value?.naturalWidth || viewerPreviewEl.value?.naturalWidth || rect.width
+  const imgH = currentPhoto.value?.height || viewerImgEl.value?.naturalHeight || viewerPreviewEl.value?.naturalHeight || rect.height
   const stageRatio = rect.width / Math.max(1, rect.height)
   const imgRatio = imgW / Math.max(1, imgH)
 
@@ -441,55 +466,68 @@ function onStagePointerEnd(event: PointerEvent) {
     emit('close')
 }
 
-function syncViewerImgLoaded() {
-  const el = viewerImgEl.value
-  imageLoaded.value = Boolean(el?.complete && el.naturalWidth > 0)
+function handleFullLoad(rkey: string) {
+  loadedFullRkeys.value[rkey] = true
+  failedFullRkeys.value[rkey] = false
 }
 
-function waitForImageReady(timeoutMs = 120): Promise<void> {
-  if (!import.meta.client)
-    return Promise.resolve()
-  const el = viewerImgEl.value
-  if (!el)
-    return Promise.resolve()
-  if (el.complete && el.naturalWidth > 0) {
-    syncViewerImgLoaded()
-    return Promise.resolve()
+function handleFullError(rkey: string) {
+  failedFullRkeys.value[rkey] = true
+  if (!loadedPreviewRkeys.value[rkey])
+    loadedFullRkeys.value[rkey] = true
+}
+
+function handlePreviewLoad(rkey: string) {
+  loadedPreviewRkeys.value[rkey] = true
+  failedPreviewRkeys.value[rkey] = false
+}
+
+function handlePreviewError(rkey: string) {
+  failedPreviewRkeys.value[rkey] = true
+}
+
+function syncViewerImagesLoaded() {
+  const rkey = currentPhoto.value?.rkey
+  if (!rkey)
+    return
+  const fullEl = viewerImgEl.value
+  if (fullEl?.complete && fullEl.naturalWidth > 0) {
+    loadedFullRkeys.value[rkey] = true
+    failedFullRkeys.value[rkey] = false
   }
-  return new Promise((resolve) => {
-    let settled = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const finish = () => {
-      if (settled)
-        return
-      settled = true
-      if (timer)
-        clearTimeout(timer)
-      el.removeEventListener('load', finish)
-      el.removeEventListener('error', finish)
-      syncViewerImgLoaded()
-      resolve()
-    }
-    timer = setTimeout(finish, timeoutMs)
-    el.addEventListener('load', finish, { once: true })
-    el.addEventListener('error', finish, { once: true })
-  })
+  const previewEl = viewerPreviewEl.value
+  if (previewEl?.complete && previewEl.naturalWidth > 0) {
+    loadedPreviewRkeys.value[rkey] = true
+    failedPreviewRkeys.value[rkey] = false
+  }
+}
+
+async function waitForImageReady(timeoutMs = 120): Promise<void> {
+  if (!import.meta.client)
+    return
+  await waitForAnyImageReady([viewerImgEl.value, viewerPreviewEl.value], timeoutMs)
+  syncViewerImagesLoaded()
 }
 
 function preloadAdjacentPhotos() {
-  if (!import.meta.client || !props.open)
+  if (!import.meta.client || !props.open || shouldSkipPhotoPreload())
     return
   const format = preferredFormat.value
     ?? extractBlobFormatFromUrl(viewerImgEl.value?.currentSrc)
     ?? preferredAdaptiveFormat.value
-  if (!format)
-    return
+  const lossyFormat = resolveLossyImageFormat({
+    avif: supportsAvif.value,
+    webp: supportsWebp.value,
+  }) ?? preferredLossyFormat.value
   for (const candidate of [props.photos[props.currentIndex - 1], props.photos[props.currentIndex + 1]]) {
-    const rawSrc = candidate?.url || candidate?.originalUrl
-    if (rawSrc) {
-      const img = new Image()
-      img.src = getPreferredPhotoUrl(rawSrc, { width: 2400, format })
-    }
+    if (!candidate)
+      continue
+    const previewSrc = candidate.url || candidate.originalUrl
+    if (lossyFormat && previewSrc && isAdaptiveImagePath(previewSrc))
+      prewarmPhotoUrl(getPreferredPhotoUrl(previewSrc, { width: 1200, format: lossyFormat }))
+    const fullSrc = candidate.originalUrl || candidate.url
+    if (format && fullSrc && isAdaptiveImagePath(fullSrc))
+      prewarmPhotoUrl(getPreferredPhotoUrl(fullSrc, { width: 2400, format }))
   }
 }
 
@@ -515,7 +553,7 @@ watch(() => props.open, (isOpen) => {
 
 watch(() => props.open, (isOpen) => {
   if (import.meta.client && isOpen)
-    syncViewerImgLoaded()
+    syncViewerImagesLoaded()
 }, { immediate: true, flush: 'post' })
 
 watch(() => props.currentIndex, (nextIndex, prevIndex) => {
@@ -528,7 +566,7 @@ watch(() => props.currentIndex, (nextIndex, prevIndex) => {
   preloadAdjacentPhotos()
 })
 
-watch(preferredFormat, () => {
+watch([preferredFormat, supportsAvif, supportsWebp, preferredLossyFormat], () => {
   if (props.open)
     preloadAdjacentPhotos()
 })
@@ -614,7 +652,7 @@ onUnmounted(() => {
               <Transition
                 :name="photoSlideTransitionName"
                 :css="!transitioning"
-                @before-enter="syncViewerImgLoaded"
+                @before-enter="syncViewerImagesLoaded"
               >
                 <div
                   :key="currentPhoto.rkey"
@@ -626,26 +664,56 @@ onUnmounted(() => {
                     v-if="currentPhoto.placeholder"
                     aria-hidden="true"
                     class="absolute z-0 pointer-events-none transition-opacity duration-200"
-                    :class="imageLoaded ? 'opacity-0' : 'opacity-100'"
+                    :class="currentPreviewLoaded || currentFullLoaded || currentFullFailed ? 'opacity-0' : 'opacity-100'"
                     :style="viewerPlaceholderStyle"
                   />
                   <AdaptivePhoto
+                    v-if="hasViewerPreviewLayer"
+                    ref="viewerPreviewRef"
+                    :src="viewerPreviewSrc"
+                    :blob-width="1200"
+                    :lossless="false"
+                    alt=""
+                    :aria-hidden="true"
+                    :width="currentPhoto.width"
+                    :height="currentPhoto.height"
+                    loading="eager"
+                    decoding="sync"
+                    :draggable="false"
+                    data-photo-layer="preview"
+                    :img-class="[
+                      'no-preview absolute inset-0 z-1 block w-full h-full object-contain m-0! select-none pointer-events-none transition-opacity duration-150',
+                      currentPreviewFailed
+                        ? 'opacity-0'
+                        : (currentFullLoaded && !currentFullFailed ? 'opacity-0 delay-150' : 'opacity-100'),
+                    ].join(' ')"
+                    @load="handlePreviewLoad(currentPhoto.rkey)"
+                    @error="handlePreviewError(currentPhoto.rkey)"
+                  />
+                  <AdaptivePhoto
                     ref="viewerPhotoRef"
-                    :src="currentPhoto.originalUrl || currentPhoto.url"
+                    :src="viewerFullSrc"
                     :blob-width="2400"
+                    :lossless="true"
                     :alt="currentPhoto.caption || currentPhoto.rkey"
                     :width="currentPhoto.width"
                     :height="currentPhoto.height"
+                    loading="eager"
+                    decoding="async"
+                    fetchpriority="high"
                     :draggable="false"
+                    data-photo-layer="full"
                     :img-class="[
                       viewerFrameStyle
-                        ? 'no-preview relative z-1 block w-full h-full object-contain m-0! select-none transition-opacity duration-150'
-                        : 'no-preview relative z-1 block max-w-full max-h-full w-auto h-auto object-contain m-0! select-none transition-opacity duration-150',
+                        ? 'no-preview relative z-2 block w-full h-full object-contain m-0! select-none transition-opacity duration-150'
+                        : 'no-preview relative z-2 block max-w-full max-h-full w-auto h-auto object-contain m-0! select-none transition-opacity duration-150',
                       isZoomed ? '' : 'cursor-zoom-in',
-                      imageLoaded || !currentPhoto.placeholder ? 'opacity-100' : 'opacity-0',
+                      (currentFullFailed && currentPreviewLoaded)
+                        ? 'opacity-0'
+                        : (currentFullLoaded || (!currentPhoto.placeholder && (!hasViewerPreviewLayer || currentPreviewFailed)) ? 'opacity-100' : 'opacity-0'),
                     ].join(' ')"
-                    @load="imageLoaded = true"
-                    @error="imageLoaded = true"
+                    @load="handleFullLoad(currentPhoto.rkey)"
+                    @error="handleFullError(currentPhoto.rkey)"
                   />
                 </div>
               </Transition>

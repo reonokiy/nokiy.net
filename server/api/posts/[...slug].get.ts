@@ -1,4 +1,5 @@
 import { normalizeSlug } from '../../../shared/atproto'
+import { respondWithJsonCache } from '../../infra/api-cache'
 import { getRuntimeContext } from '../../infra/runtime'
 
 export default defineEventHandler(async (event) => {
@@ -20,6 +21,5 @@ export default defineEventHandler(async (event) => {
   if (!post)
     throw createError({ statusCode: 404, statusMessage: 'Post not found' })
 
-  setResponseHeader(event, 'Cache-Control', 'public, max-age=60, stale-while-revalidate=300')
-  return post
+  return respondWithJsonCache(event, post, 'public, max-age=60, stale-while-revalidate=300')
 })

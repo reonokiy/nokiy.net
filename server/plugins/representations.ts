@@ -1,4 +1,4 @@
-import { resolveHtmlCacheHeaders } from '../infra/html-cache'
+import { applyPublicHtmlEtag, resolveHtmlCacheHeaders } from '../infra/html-cache'
 import { negotiateContentType } from '../infra/markdown/accept'
 
 export default defineNitroPlugin((nitroApp) => {
@@ -46,7 +46,13 @@ export default defineNitroPlugin((nitroApp) => {
     if (cacheHeaders.xRobotsTag)
       response.headers['x-robots-tag'] = cacheHeaders.xRobotsTag
 
-    if (event.method === 'HEAD')
+    const isNotModified = applyPublicHtmlEtag(
+      response,
+      cacheHeaders,
+      getRequestHeader(event, 'if-none-match') || null,
+    )
+
+    if (!isNotModified && event.method === 'HEAD')
       response.body = ''
   })
 })

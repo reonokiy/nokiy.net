@@ -19,7 +19,8 @@ Every UI change must satisfy all of the following gates before being considered 
 | **Zero Flicker / Flash**       | 0 blank/black frames during route, tab, thread, lightbox, or theme transitions                      | Simultaneous cross-fade; no sequential fade-out gap; no same-thread full-page transition flash.                                                                                             |
 | **Zero Ghosting / Snapping**   | 0 mismatched shared-element text/layout morphs; 0 `SubNav`/`AdminNav` vertical/horizontal teleports | `vt-photo` / `vt-viewer-photo` only morph identical photos; viewport-bounded `root` preserves scroll position; pinned chrome stays stationary; scroll restores before new snapshot capture. |
 | **Zero Layout Shift (CLS)**    | `CLS <= 0.01` (target `0.000`) per route & interaction                                              | Images reserve exact aspect-ratio boxes; 0-comment pages emit 0 skeleton rows; threads avoid jumps.                                                                                         |
-| **Zero Jank / Stutter**        | Smooth, responsive transitions; no hydration warnings or console errors                             | No main-thread stalls, no redundant config/comment refetches, zero console/page errors.                                                                                                     |
+| **Zero Jank / Stutter**        | Smooth, responsive transitions; no hydration warnings or console errors                             | No main-thread stalls, no redundant config/comment/tab refetches, zero console/page errors.                                                                                                 |
+| **Caching, PWA & Security**    | Immutable static assets, weak `ETag`/304, safe SW policy, dynamic `theme-color`, zero cache leakage | Fonts `max-age=31536000, immutable`; public JSON/HTML emit weak `ETag` + 304; `/admin*`, `/oauth*`, `/api/auth/*`, `/api/comments*` stay `private, no-store` and bypassed by `/sw.js`.      |
 | **Design Language Compliance** | Strictly flat, borderless planar aesthetic ([`docs/design-system.md`](./design-system.md))          | 0 floating boxes, 0 shadows, 0 `backdrop-blur`, 0 stacked horizontal/vertical divider lines.                                                                                                |
 
 ---
@@ -43,9 +44,30 @@ Test under at least **two** distinct network profiles:
 1. **Fast / Local network** (normal latency & bandwidth): verifies instant cache hits, hover prefetch, View Transition timing, and zero double-paint flickers.
 2. **Throttled / Slow network** (CDP `Network.emulateNetworkConditions`, e.g., Slow 3G/4G: `latency: 250–400ms`, `downloadThroughput: 500–750 KB/s`, plus delayed API/image responses): verifies:
    - Exact aspect-ratio placeholder reservation while images stream in (0.000 CLS)
-   - Smooth BlurHash → full image transition without blank flash
+   - Smooth BlurHash → cached `800px` preview → `1200px` hero → `2400px` / lossless JXL `PhotoViewer` progressive upgrade without blurry downgrade flash or brightness dip
    - No late-inserting ancestor slam or 0-comment skeleton collapse jump
-   - Stable loading skeletons matching final geometry
+   - Stable loading skeletons matching final geometry (and zero skeletons when switching prewarmed core tabs)
+
+### 2.4 HTTP Caching, Service Worker, PWA & Client Prewarm Verification
+
+Whenever touching caching, Service Worker, PWA metadata, client prefetching, or photo loading (`server/infra/html-cache.ts`, `server/infra/api-cache.ts`, `public/sw.js`, `public/manifest.webmanifest`, `src/plugins/pwa.client.ts`, `src/logics/cache.ts`, `src/components/photos/*`, `src/pages/photos/*`), verify all of the following against the built production server:
+
+1. **HTTP Cache & Conditional `304` Headers** (`tests/http-cache.test.ts` + `tests/browser/ui-motion.spec.ts`):
+   - `/assets/fonts/**` returns `Cache-Control: public, max-age=31536000, immutable`.
+   - `/sw.js` returns `Cache-Control: no-cache, no-store, must-revalidate` and `Service-Worker-Allowed: /`.
+   - `/manifest.webmanifest` returns `application/manifest+json` + `Cache-Control: public, max-age=3600`.
+   - Public read-only JSON GET routes (`/api/timeline`, `/api/posts`, `/api/posts/[...slug]`, `/api/notes`, `/api/notes/[rkey]`, `/api/photos`, `/api/photos/[rkey]`, `/api/config`) and public HTML pages emit deterministic weak `ETag` (`W/"..."`) and return HTTP `304` with 0-byte body on matching `If-None-Match`.
+   - Unrelated cookies keep public HTML cacheable and bfcache-safe (`public, max-age=0, must-revalidate`), while auth cookies (`nokiy_admin_session`, `nokiy_oidc_tx`, `nokiy_bsky_session`, `nokiy_bsky_tx`), `Authorization`, `Set-Cookie`, `/admin*`, and `/oauth*` strictly return `private, no-store` with no `ETag`.
+2. **Service Worker Cache Policy & Admin Bypass** (`tests/sw-cache-policy.test.ts` + `serviceWorkers: 'allow'` browser test):
+   - `/sw.js` registers cleanly in production (`!import.meta.dev`), caches static assets (`nokiy-static-v1`), media blobs (`nokiy-media-v1`, bounded 150-entry LRU), public JSON APIs (`nokiy-api-v1` SWR), and public HTML navigations (`nokiy-pages-v1` Network-First).
+   - Sensitive routes (`/admin*`, `/oauth*`, `/api/auth/*`, `/api/admin/*`, `/api/comments*`, `/api/altcha/*`, `/api/sync/*`, `/api/integrations/*`, `/api/health/*`, `/api/photos/manage`), non-GET methods, cross-origin URLs, and `Range` requests are strictly bypassed and never enter Cache Storage.
+   - Dispatching `nokiy:sw-invalidate` (`INVALIDATE_PREFIXES`) evicts matching `/api/photos` and `/api/timeline` entries.
+   - Note: `playwright.config.ts` defaults to `serviceWorkers: 'block'` so mocked `page.route()` tests stay deterministic; live SW browser tests explicitly opt into `serviceWorkers: 'allow'`.
+3. **PWA Manifest & Dynamic `theme-color`**:
+   - Confirm `viewport-fit=cover`, `<link rel="manifest" href="/manifest.webmanifest">`, valid icon dimensions in `public/manifest.webmanifest`, and first-in-head `<meta name="theme-color" data-dynamic-theme-color>` updating live across dark/light toggles and fullscreen dark lightbox (`[role="dialog"][aria-modal="true"]`) open/close.
+4. **4-Tab Idle Prewarm, Hydration-Safe Snapshots & Progressive Photos** (`tests/client-cache.test.ts` + `tests/browser/ui-motion.spec.ts`):
+   - Verify idle prewarm populates missing core tabs (`timeline:all`, `posts-list:blog`, `notes:all`, `photos-gallery`) in both `payload.data` and `localStorage` without reading `localStorage` during SSR or initial hydration (`isHydrating`), yielding zero hydration errors and zero list API refetches / loading skeletons when switching all 4 tabs.
+   - Verify `/photos` → `/photos/[rkey]` → `PhotoViewer` renders the progressive 3-layer stack (`w=800` lossy preview → `w=1200` lossy hero → `w=2400` / lossless JXL full viewer) with `CLS <= 0.01`.
 
 ### 2.3 Multi-Location Click-Flow Recording (`不同位置点击录屏`)
 
@@ -89,5 +111,6 @@ SSR_TEST_URL=http://127.0.0.1:3333 pnpm run test:browser
 
 ## 4. Changelog
 
+- **2026-12-16**: Added HTTP cache/ETag/304 verification gates, Service Worker policy & `/admin` bypass checks (including `serviceWorkers: 'block'` default vs `'allow'` live SW test note), PWA manifest & dynamic `theme-color` checks, 4-tab idle prewarm / hydration-safe snapshot checks, and Slow 4G mobile progressive 3-layer photo upgrade assertions in `tests/browser/ui-motion.spec.ts`.
 - **2026-12-15**: Added mobile (`390×844`) scrolled-page View Transition checks, `NoteMediaGrid` / prose lightbox morph verification, same-path filter transitions, slugged photo Previous/Next direction checks, and rapid theme-toggle concurrency assertions.
 - **2026-12-14**: Created dedicated UI & browser testing specification mandating multi-location click-flow video recordings, screenshots, zero jank/flicker/CLS gates, multi-network throttling tests, and full light/dark theme coverage after every UI change.

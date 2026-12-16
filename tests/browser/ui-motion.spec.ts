@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test'
+import { readdirSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 
 interface ClsEntry {
@@ -590,5 +592,378 @@ test('mobile viewport navigation, scrolled clicks, filter transitions, note ligh
   expect(await readUnexpectedCls(page)).toBeLessThanOrEqual(0.01)
   expect(errors).toEqual([])
 
+  await context.close()
+})
+
+test('HTTP cache headers, immutable fonts, JSON/HTML ETags + 304, and auth/admin no-store policies', async ({ request }) => {
+  // Static hashed fonts must be served with 1-year immutable caching.
+  const fontFile = readdirSync(resolve(process.cwd(), 'public/assets/fonts')).find(name => name.endsWith('.woff2'))
+  expect(fontFile).toBeTruthy()
+  const fontRes = await request.get(`/assets/fonts/${fontFile}`)
+  expect(fontRes.status()).toBe(200)
+  expect(fontRes.headers()['cache-control']).toBe('public, max-age=31536000, immutable')
+
+  // Service Worker script must never be stale-cached; manifest & icons carry explicit headers.
+  const swRes = await request.get('/sw.js')
+  expect(swRes.status()).toBe(200)
+  expect(swRes.headers()['cache-control']).toBe('no-cache, no-store, must-revalidate')
+  expect(swRes.headers()['service-worker-allowed']).toBe('/')
+
+  const manifestRes = await request.get('/manifest.webmanifest')
+  expect(manifestRes.status()).toBe(200)
+  expect(manifestRes.headers()['cache-control']).toBe('public, max-age=3600')
+  expect(manifestRes.headers()['content-type']).toContain('application/manifest+json')
+  const manifest = await manifestRes.json()
+  expect(manifest.name).toBe('Nokiy')
+  expect(manifest.display).toBe('standalone')
+  expect(manifest.start_url).toBe('/')
+  expect(Array.isArray(manifest.icons) && manifest.icons.length >= 2).toBe(true)
+
+  const iconRes = await request.get('/og-icon.png')
+  expect(iconRes.status()).toBe(200)
+  expect(iconRes.headers()['cache-control']).toBe('public, max-age=86400, stale-while-revalidate=604800')
+
+  // Public HTML emits deterministic weak ETag, returns 304 on match, and tolerates unrelated cookies for bfcache.
+  const homeRes = await request.get('/', { headers: { accept: 'text/html' } })
+  expect(homeRes.status()).toBe(200)
+  expect(homeRes.headers()['cache-control']).toBe('public, max-age=0, must-revalidate')
+  const homeEtag = homeRes.headers().etag
+  expect(homeEtag).toMatch(/^W\/"[\w-]{16}"$/)
+
+  const home304 = await request.get('/', {
+    headers: { 'accept': 'text/html', 'if-none-match': homeEtag! },
+  })
+  expect(home304.status()).toBe(304)
+  expect((await home304.body()).byteLength).toBe(0)
+
+  const homeWithUnrelatedCookie = await request.get('/', {
+    headers: { accept: 'text/html', cookie: 'theme=dark; _cf_bm=unrelated' },
+  })
+  expect(homeWithUnrelatedCookie.status()).toBe(200)
+  expect(homeWithUnrelatedCookie.headers()['cache-control']).toBe('public, max-age=0, must-revalidate')
+
+  // Auth cookies and /admin routes MUST remain strictly private, no-store without ETag leakage.
+  const homeWithAuthCookie = await request.get('/', {
+    headers: { accept: 'text/html', cookie: 'nokiy_admin_session=fake-token' },
+  })
+  expect(homeWithAuthCookie.status()).toBe(200)
+  expect(homeWithAuthCookie.headers()['cache-control']).toBe('private, no-store')
+  expect(homeWithAuthCookie.headers().etag).toBeUndefined()
+
+  const adminRes = await request.get('/admin', { headers: { accept: 'text/html' } })
+  expect(adminRes.status()).toBe(200)
+  expect(adminRes.headers()['cache-control']).toBe('private, no-store')
+  expect(adminRes.headers()['x-robots-tag']).toBe('noindex, nofollow')
+  expect(adminRes.headers().etag).toBeUndefined()
+
+  // Public read-only JSON endpoints emit weak ETag and short-circuit matching If-None-Match to 304 with empty body.
+  for (const endpoint of [
+    '/api/timeline?kind=all&limit=30&offset=0',
+    '/api/posts?type=blog',
+    '/api/notes?limit=30&offset=0',
+    '/api/photos?limit=200',
+    '/api/config',
+  ]) {
+    const res200 = await request.get(endpoint)
+    expect(res200.status()).toBe(200)
+    expect(res200.headers()['cache-control']).toContain('public, max-age=')
+    const etag = res200.headers().etag
+    expect(etag).toMatch(/^W\/"[\w-]{16}"$/)
+
+    const res304 = await request.get(endpoint, {
+      headers: { 'if-none-match': etag! },
+    })
+    expect(res304.status()).toBe(304)
+    expect((await res304.body()).byteLength).toBe(0)
+  }
+})
+
+test('PWA manifest, dynamic theme-color (theme toggle + dark lightbox), and SW registration/admin bypass work end-to-end', async ({ browser }) => {
+  test.setTimeout(60_000)
+  const context = await browser.newContext({
+    colorScheme: 'light',
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    serviceWorkers: 'allow',
+  })
+  const page = await context.newPage()
+  const errors: string[] = []
+  page.on('pageerror', err => errors.push(err.message))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' || /hydration|failed to resolve component/i.test(msg.text()))
+      errors.push(msg.text())
+  })
+
+  await page.goto('/photos')
+  await page.waitForFunction(() => !!(document.querySelector('#__nuxt') as any)?.__vue_app__)
+
+  // Verify PWA meta tags, manifest link, and pre-paint dynamic theme-color meta precedence.
+  const headState = await page.evaluate(() => {
+    const viewport = document.querySelector('meta[name="viewport"]')?.getAttribute('content') || ''
+    const manifestHref = document.querySelector('link[rel="manifest"]')?.getAttribute('href') || ''
+    const themeMetas = Array.from(document.querySelectorAll('meta[name="theme-color"]'))
+    const dynamicMeta = document.querySelector('meta[name="theme-color"][data-dynamic-theme-color]')
+    return {
+      viewport,
+      manifestHref,
+      isDynamicFirst: themeMetas[0] === dynamicMeta,
+      dynamicColor: dynamicMeta?.getAttribute('content') || '',
+    }
+  })
+  expect(headState.viewport).toContain('viewport-fit=cover')
+  expect(headState.manifestHref).toBe('/manifest.webmanifest')
+  expect(headState.isDynamicFirst).toBe(true)
+  expect(headState.dynamicColor).toBe('#ffffff')
+
+  // Toggling theme updates dynamic theme-color live (#ffffff -> #050505 -> #ffffff).
+  await page.getByTitle('Toggle Color Scheme').click()
+  await expect.poll(() =>
+    page.evaluate(() => document.querySelector('meta[name="theme-color"][data-dynamic-theme-color]')?.getAttribute('content')),
+  ).toBe('#050505')
+  await page.getByTitle('Toggle Color Scheme').click()
+  await expect.poll(() =>
+    page.evaluate(() => document.querySelector('meta[name="theme-color"][data-dynamic-theme-color]')?.getAttribute('content')),
+  ).toBe('#ffffff')
+
+  // Opening fullscreen PhotoViewer in light mode flips theme-color to #050505 and closing restores #ffffff.
+  await expect(page.locator('article .photos a').first()).toBeVisible()
+  await page.locator('article .photos a').first().click()
+  await expect(page).toHaveURL(/\/photos\/[^/]+$/)
+  await expect(page.locator('article .photos.cursor-zoom-in')).toBeVisible()
+  await page.locator('article .photos.cursor-zoom-in').click()
+  await expect(page.locator('[role="dialog"][aria-modal="true"]')).toBeVisible()
+  await expect.poll(() =>
+    page.evaluate(() => document.querySelector('meta[name="theme-color"][data-dynamic-theme-color]')?.getAttribute('content')),
+  ).toBe('#050505')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(0)
+  await expect.poll(() =>
+    page.evaluate(() => document.querySelector('meta[name="theme-color"][data-dynamic-theme-color]')?.getAttribute('content')),
+  ).toBe('#ffffff')
+
+  // Wait for Service Worker registration & controller claim.
+  await page.waitForFunction(
+    () => Boolean(navigator.serviceWorker.controller),
+    undefined,
+    { timeout: 10_000 },
+  )
+
+  // Trigger a controlled public API fetch and a sensitive auth/comments fetch, then inspect Cache Storage.
+  await page.evaluate(async () => {
+    await fetch('/api/config')
+    await fetch('/api/photos?limit=200')
+    await fetch('/api/auth/admin/session')
+    await fetch('/api/comments?target=post:home-network')
+  })
+
+  await expect.poll(async () => page.evaluate(async () => {
+    const apiCache = await caches.open('nokiy-api-v1')
+    const keys = (await apiCache.keys()).map(req => new URL(req.url).pathname)
+    return keys
+  })).toEqual(expect.arrayContaining(['/api/config', '/api/photos']))
+
+  // Trigger nokiy:sw-invalidate and verify /api/photos is evicted while /api/config stays cached.
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent('nokiy:sw-invalidate', {
+      detail: { prefixes: ['/api/photos'] },
+    }))
+  })
+  await expect.poll(async () => page.evaluate(async () => {
+    const apiCache = await caches.open('nokiy-api-v1')
+    const keys = (await apiCache.keys()).map(req => new URL(req.url).pathname)
+    return {
+      hasPhotos: keys.some(path => path.startsWith('/api/photos')),
+      hasConfig: keys.includes('/api/config'),
+    }
+  })).toEqual({ hasPhotos: false, hasConfig: true })
+
+  // Navigate to /admin and verify NO /admin, /api/auth, or /api/comments entries ever enter any SW cache.
+  await page.goto('/admin')
+  await page.waitForFunction(() => !!(document.querySelector('#__nuxt') as any)?.__vue_app__)
+  const cachedSensitivePaths = await page.evaluate(async () => {
+    const names = await caches.keys()
+    const bad: string[] = []
+    for (const name of names) {
+      const cache = await caches.open(name)
+      const keys = await cache.keys()
+      for (const req of keys) {
+        const pathname = new URL(req.url).pathname
+        if (
+          pathname.startsWith('/admin')
+          || pathname.startsWith('/oauth')
+          || pathname.startsWith('/api/auth')
+          || pathname.startsWith('/api/admin')
+          || pathname.startsWith('/api/comments')
+        ) {
+          bad.push(`${name}:${pathname}`)
+        }
+      }
+    }
+    return bad
+  })
+  expect(cachedSensitivePaths).toEqual([])
+  expect(errors).toEqual([])
+  await context.close()
+})
+
+test('4-tab idle data prewarm enables instant zero-refetch tab switching with zero hydration errors and CLS <= 0.01', async ({ browser }) => {
+  test.setTimeout(60_000)
+  const context = await browser.newContext({
+    colorScheme: 'dark',
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    serviceWorkers: 'block',
+  })
+  const page = await context.newPage()
+  const errors: string[] = []
+  const apiRequests: string[] = []
+  page.on('pageerror', err => errors.push(err.message))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' || /hydration|failed to resolve component/i.test(msg.text()))
+      errors.push(msg.text())
+  })
+  page.on('request', (req) => {
+    const pathname = new URL(req.url()).pathname
+    if (pathname.startsWith('/api/'))
+      apiRequests.push(pathname)
+  })
+
+  await installClsObserver(page)
+  await page.goto('/')
+  await page.waitForFunction(() => !!(document.querySelector('#__nuxt') as any)?.__vue_app__)
+
+  // Wait for idle 4-tab prewarm to populate missing core tabs in payload + localStorage.
+  await expect.poll(() =>
+    page.evaluate(() => ({
+      posts: Boolean(localStorage.getItem('nokiy:cache:v1:posts-list:blog')),
+      notes: Boolean(localStorage.getItem('nokiy:cache:v1:notes:all')),
+      photos: Boolean(localStorage.getItem('nokiy:cache:v1:photos-gallery')),
+    })), { timeout: 10_000 }).toEqual({ posts: true, notes: true, photos: true })
+
+  // Clear tracked request list and CLS, then switch across all 4 tabs; zero list API refetches or skeletons should appear.
+  apiRequests.length = 0
+  await resetCls(page)
+  const sectionNav = page.locator('nav[aria-label="Section navigation"]')
+  for (const [label, pattern] of [
+    ['Posts', /\/posts$/],
+    ['Notes', /\/notes$/],
+    ['Photos', /\/photos$/],
+    ['All', /\/$/],
+  ] as const) {
+    await sectionNav.getByRole('link', { name: label, exact: true }).click()
+    await expect(page).toHaveURL(pattern)
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
+    await page.waitForTimeout(220)
+  }
+
+  const listRefetches = apiRequests.filter(path =>
+    ['/api/timeline', '/api/posts', '/api/notes', '/api/photos'].includes(path),
+  )
+  expect(listRefetches).toEqual([])
+  expect(await readUnexpectedCls(page)).toBeLessThanOrEqual(0.01)
+  expect(errors).toEqual([])
+  await context.close()
+})
+
+test('progressive photo preview underlayer stays crisp across /photos -> /photos/[rkey] -> PhotoViewer on mobile Slow 4G', async ({ browser }) => {
+  test.setTimeout(60_000)
+  const context = await browser.newContext({
+    colorScheme: 'dark',
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    serviceWorkers: 'block',
+  })
+  const page = await context.newPage()
+  const cdp = await context.newCDPSession(page)
+  const errors: string[] = []
+  page.on('pageerror', err => errors.push(err.message))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' || /hydration|failed to resolve component/i.test(msg.text()))
+      errors.push(msg.text())
+  })
+
+  await installClsObserver(page)
+  await cdp.send('Network.enable')
+  await cdp.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 250,
+    downloadThroughput: (1600 * 1024) / 8,
+    uploadThroughput: (500 * 1024) / 8,
+  })
+
+  await page.goto('/photos')
+  await page.waitForFunction(() => !!(document.querySelector('#__nuxt') as any)?.__vue_app__)
+  const firstTile = page.locator('article .photos a').first()
+  await expect(firstTile).toBeVisible()
+  // Wait for grid thumbnail (w=800, lossy) to finish loading in memory cache.
+  await expect.poll(() =>
+    firstTile.locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), { timeout: 15_000 }).toBe(true)
+
+  const gridImgInfo = await firstTile.locator('img').evaluate((img: HTMLImageElement) => ({
+    src: img.currentSrc || img.src,
+  }))
+  expect(gridImgInfo.src).toContain('w=800')
+  expect(gridImgInfo.src).not.toContain('f=jxl')
+
+  // Tap into photo detail and verify progressive 3-layer stack:
+  // Layer 1 (800px cached preview, no jxl) + Layer 2 (1200px lossy hero, no jxl).
+  await resetCls(page)
+  await firstTile.click()
+  await expect(page).toHaveURL(/\/photos\/[^/]+$/)
+  await expect(page.locator('article .photos.cursor-zoom-in')).toBeVisible()
+
+  const detailLayers = await page.evaluate(() => {
+    const previewImg = document.querySelector<HTMLImageElement>('img[data-photo-layer="preview"]')
+    const heroImg = document.querySelector<HTMLImageElement>('img[data-photo-layer="hero"]')
+    const previewSources = Array.from(previewImg?.closest('picture')?.querySelectorAll('source') ?? []).map(s => s.getAttribute('type'))
+    const heroSources = Array.from(heroImg?.closest('picture')?.querySelectorAll('source') ?? []).map(s => s.getAttribute('type'))
+    return {
+      previewSrc: previewImg?.currentSrc || previewImg?.getAttribute('src') || '',
+      heroSrc: heroImg?.currentSrc || heroImg?.getAttribute('src') || '',
+      previewHasJxl: previewSources.includes('image/jxl'),
+      heroHasJxl: heroSources.includes('image/jxl'),
+    }
+  })
+  expect(detailLayers.previewSrc).toContain('w=800')
+  expect(detailLayers.previewHasJxl).toBe(false)
+  expect(detailLayers.heroSrc).toContain('w=1200')
+  expect(detailLayers.heroHasJxl).toBe(false)
+
+  // Wait for 1200px hero to finish decoding, then open fullscreen PhotoViewer and verify:
+  // Layer 1 (1200px cached preview, no jxl) + Layer 2 (2400px / lossless image/jxl source preserved).
+  await expect.poll(() =>
+    page.locator('img[data-photo-layer="hero"]').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), { timeout: 15_000 }).toBe(true)
+
+  await page.locator('article .photos.cursor-zoom-in').click()
+  await expect(page.locator('[role="dialog"][aria-modal="true"]')).toBeVisible()
+  const viewerLayers = await page.evaluate(() => {
+    const dialog = document.querySelector('[role="dialog"][aria-modal="true"]')
+    const previewImg = dialog?.querySelector<HTMLImageElement>('img[data-photo-layer="preview"]')
+    const fullImg = dialog?.querySelector<HTMLImageElement>('img[data-photo-layer="full"]')
+    const previewSources = Array.from(previewImg?.closest('picture')?.querySelectorAll('source') ?? []).map(s => s.getAttribute('type'))
+    const fullSources = Array.from(fullImg?.closest('picture')?.querySelectorAll('source') ?? []).map(s => ({
+      type: s.getAttribute('type'),
+      srcset: s.getAttribute('srcset') || '',
+    }))
+    return {
+      previewSrc: previewImg?.currentSrc || previewImg?.getAttribute('src') || '',
+      previewHasJxl: previewSources.includes('image/jxl'),
+      fullSrc: fullImg?.currentSrc || fullImg?.getAttribute('src') || '',
+      fullHasJxlSource: fullSources.some(s => s.type === 'image/jxl' && s.srcset.includes('f=jxl')),
+      fullHas2400AvifOrWebp: fullSources.some(s => (s.type === 'image/avif' || s.type === 'image/webp') && s.srcset.includes('w=2400')),
+    }
+  })
+  expect(viewerLayers.previewSrc).toContain('w=1200')
+  expect(viewerLayers.previewHasJxl).toBe(false)
+  expect(viewerLayers.fullHasJxlSource || viewerLayers.fullHas2400AvifOrWebp).toBe(true)
+  expect(viewerLayers.fullSrc).toMatch(/f=jxl|w=2400/)
+
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(0)
+  expect(await readUnexpectedCls(page)).toBeLessThanOrEqual(0.01)
+  expect(errors).toEqual([])
   await context.close()
 })

@@ -1,3 +1,4 @@
+import { respondWithJsonCache } from '../../infra/api-cache'
 import { getRuntimeContext, parseStrictNonNegativeInt } from '../../infra/runtime'
 
 export default defineEventHandler(async (event) => {
@@ -15,6 +16,5 @@ export default defineEventHandler(async (event) => {
     offset,
   })
 
-  setResponseHeader(event, 'Cache-Control', 'public, max-age=30, stale-while-revalidate=300')
-  return result
+  return respondWithJsonCache(event, result, 'public, max-age=30, stale-while-revalidate=300')
 })
