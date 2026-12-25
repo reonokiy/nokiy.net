@@ -2,7 +2,7 @@
 /* eslint-disable no-restricted-globals */
 
 const CACHE_NAMES = {
-  static: 'nokiy-static-v1',
+  static: 'nokiy-static-v2',
   media: 'nokiy-media-v1',
   api: 'nokiy-api-v1',
   pages: 'nokiy-pages-v1',

@@ -293,7 +293,7 @@ test('classifies static assets, media blobs, public JSON APIs, and public naviga
   const { sw } = loadServiceWorker()
 
   assert.deepEqual(fromVm(sw.CACHE_NAMES), {
-    static: 'nokiy-static-v1',
+    static: 'nokiy-static-v2',
     media: 'nokiy-media-v1',
     api: 'nokiy-api-v1',
     pages: 'nokiy-pages-v1',
@@ -311,7 +311,7 @@ test('classifies static assets, media blobs, public JSON APIs, and public naviga
   ]) {
     assert.deepEqual(
       fromVm(sw.classifyRequest(createRequest(path))),
-      { strategy: 'static', cacheName: 'nokiy-static-v1' },
+      { strategy: 'static', cacheName: 'nokiy-static-v2' },
       path,
     )
   }
@@ -494,7 +494,7 @@ test('install/activate clean up stale caches and INVALIDATE_PREFIXES evicts matc
   const mediaCache = createMockCache()
   const apiCache = createMockCache()
   const pagesCache = createMockCache()
-  harness.cacheStore.set('nokiy-static-v1', staticCache)
+  harness.cacheStore.set('nokiy-static-v2', staticCache)
   harness.cacheStore.set('nokiy-media-v1', mediaCache)
   harness.cacheStore.set('nokiy-api-v1', apiCache)
   harness.cacheStore.set('nokiy-pages-v1', pagesCache)
